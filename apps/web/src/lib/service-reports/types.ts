@@ -39,6 +39,7 @@ export interface ServiceReportRow {
   parent_report_id: string | null; // #285 후속 방문 리포트의 원 리포트(1단만)
   pdf_url: string | null;
   sender_hiworks_user_id: string | null;
+  created_by: string; // 작성자 — draft 이어쓰기는 작성자 본인만(isOthersDraft)
   created_at: string;
   issued_at: string | null;
 }

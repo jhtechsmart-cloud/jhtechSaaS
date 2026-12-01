@@ -14,6 +14,9 @@ const ENG_PASSWORD = "fieldEng1234";
 const SALES_EMAIL = process.env.E2E_SALES_EMAIL ?? "sales@jhtech.local";
 const SALES_PASSWORD = process.env.E2E_SALES_PASSWORD ?? "jhtech-sales-dev";
 const CUSTOMER = "E2E현장고객상사";
+const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? "admin@jhtech.local";
+const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? "jhtech-admin-dev";
+let engineerId = "";
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -67,6 +70,7 @@ async function seedEngineer(): Promise<void> {
     body: JSON.stringify({ email: ENG_EMAIL, password: ENG_PASSWORD, email_confirm: true }),
   });
   const user = (await created.json()) as { id: string };
+  engineerId = user.id;
   await svc(`/rest/v1/profiles?id=eq.${user.id}`, {
     method: "PATCH",
     body: JSON.stringify({
@@ -299,4 +303,25 @@ test("카탈로그 피커 선택 → 확정 → 카탈로그 링크 기록 + 보
     }
     await svc(`/rest/v1/equipment?id=eq.${equipmentId}`, { method: "DELETE" }).catch(() => {});
   }
+});
+
+// 관리자(전체 조회)는 남의 작성 중 리포트도 조회되지만 저장·서명은 작성자만 가능 →
+// '작성 중' 목록에 안 보이고, 주소로 직접 열면 안내 화면(마법사 미표시).
+test("남이 작성 중인 리포트는 목록에 없고 직접 열면 안내", async ({ page }) => {
+  const res = await svc("/rest/v1/service_reports", {
+    method: "POST",
+    body: JSON.stringify({ customer_name: CUSTOMER, device_name: "E2E 남의 초안 장비", created_by: engineerId }),
+  });
+  const [draft] = (await res.json()) as { id: string }[];
+
+  await page.goto("/field");
+  await page.waitForURL(/\/login/, { timeout: 20_000 });
+  await login(page, ADMIN_EMAIL, ADMIN_PASSWORD);
+  await page.waitForURL(/\/field$/, { timeout: 20_000 });
+  await expect(page.getByRole("link", { name: "+ 새 리포트 작성" })).toBeVisible();
+  await expect(page.getByText("E2E 남의 초안 장비")).toHaveCount(0);
+
+  await page.goto(`/field/report?id=${draft.id}`);
+  await expect(page.getByText("다른 직원이 작성 중인 리포트입니다")).toBeVisible();
+  await expect(page.getByRole("button", { name: "다음" })).toHaveCount(0);
 });
