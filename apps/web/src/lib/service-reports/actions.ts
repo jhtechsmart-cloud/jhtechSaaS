@@ -27,10 +27,10 @@ function fail<T>(e: unknown, fallback: string): Result<T> {
   return { ok: false, error: msg || fallback };
 }
 
-async function guarded(): Promise<{ ok: true } | { ok: false; error: string }> {
+async function guarded(): Promise<{ ok: true; userId: string } | { ok: false; error: string }> {
   const g = await requireServiceReportsWrite();
   if (g.status !== "ok") return { ok: false, error: "서비스 리포트 작성 권한이 없습니다" };
-  return { ok: true };
+  return { ok: true, userId: g.userId };
 }
 
 // 고객 검색 — 상호 부분일치 또는 사업자번호(숫자) 부분일치. RLS: companies SELECT는 전 직원.
@@ -244,6 +244,8 @@ export async function myDraftsAction(): Promise<Result<DraftCard[]>> {
     .from("service_reports")
     .select("id, customer_name, device_name, created_at")
     .eq("status", "draft")
+    // 본인 작성분만 — 관리자(전체 조회)는 남의 draft도 조회되지만 저장·서명은 작성자만 가능하다.
+    .eq("created_by", g.userId)
     .order("created_at", { ascending: false })
     .limit(20);
   if (error) return { ok: false, error: error.message };
