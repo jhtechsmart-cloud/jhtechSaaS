@@ -118,4 +118,17 @@ describe("quote-pdfs — 비공개, 워커 쓰기 / 스태프 읽기", () => {
       expect((await c.query("select name from storage.objects where bucket_id='quote-pdfs'")).rowCount).toBe(0);
     });
   });
+  // #12 조회 전용 계정(applications.view_all만) — 견적 상세는 보이는데 PDF만 403이던 문제.
+  test("applications.view_all 보유자도 읽기 가능, 권한 없는 직원은 불가", async () => {
+    await inRollbackTx(c, async () => {
+      await seed();
+      await asPostgres(c);
+      await c.query("update public.profiles set permissions='{applications.view_all}' where id=$1", [UID.sales1]);
+      await c.query("insert into storage.objects (bucket_id, name) values ('quote-pdfs','v.pdf')");
+      await asUser(c, UID.sales1);
+      expect((await c.query("select name from storage.objects where bucket_id='quote-pdfs'")).rowCount).toBe(1);
+      await asUser(c, UID.sales2);
+      expect((await c.query("select name from storage.objects where bucket_id='quote-pdfs'")).rowCount).toBe(0);
+    });
+  });
 });

@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { requirePermission, requireQuotesWrite, requireUsersManage } from "@/lib/auth/guard";
+import { requirePermission, requireQuotePdfRead, requireQuotesWrite, requireUsersManage } from "@/lib/auth/guard";
 import {
   createManualQuotePayloadSchema,
   createQuotePayloadSchema,
@@ -45,7 +45,7 @@ export async function searchCustomersForQuoteAction(
 // pdf_url이 생길 때까지 폴링해 새로고침 없이 '견적서 확인' 버튼을 활성화한다.
 // 비공개 quote-pdfs 버킷이라 서명URL로만 접근(없으면 null).
 export async function getQuotePdfUrl(quoteId: string): Promise<string | null> {
-  const access = await requireQuotesWrite();
+  const access = await requireQuotePdfRead();
   if (access.status === "forbidden") return null;
   if (!z.guid().safeParse(quoteId).success) return null;
   const supabase = await createSupabaseServerClient();

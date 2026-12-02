@@ -98,6 +98,10 @@ export const requireCustomersViewAll = () => requirePermission("customers.view_a
 export const requireConsumablesManage = () => requirePermission("consumables.manage");
 export const requireUsersManage = () => requirePermission("users.manage");
 export const requireQuotesWrite = () => requirePermission("quotes.write");
+// 견적서 PDF 열람(#12) — 작성자(quotes.write) 또는 조회 전용(applications.view_all).
+// 스토리지 정책 quote_pdfs_read와 같은 키 조합이어야 한다(한쪽만 바꾸면 403 또는 서명URL 실패).
+export const requireQuotePdfRead = () =>
+  requireAnyPermission(["quotes.write", "applications.view_all"]);
 export const requireReleaseOrdersWrite = () => requirePermission("release_orders.write");
 export const requireDemoReservationsWrite = () =>
   requirePermission("demo_reservations.write");
