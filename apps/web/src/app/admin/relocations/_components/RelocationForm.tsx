@@ -98,6 +98,8 @@ export function RelocationForm({
 
   function changeStatus(next: RelocationStatus) {
     if (!id) return;
+    // 취소는 캘린더에서 바로 사라지고(목록 메뉴 없음) 다시 찾기 어렵다 — 한 번 더 확인.
+    if (next === "canceled" && !window.confirm("이 이전 일정을 취소할까요? 대시보드 캘린더에서 사라집니다.")) return;
     setMsg(null);
     startTransition(async () => {
       const res = await setRelocationStatusAction(id, next);

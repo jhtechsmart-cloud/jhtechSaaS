@@ -2,7 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 
 // 장비출고의뢰서 작성 E2E (Phase 3b).
 // REST(service_role)로 의뢰 + 발행 견적(설치일 포함) 시드 → admin 로그인 → 의뢰 상세 →
-// '출고의뢰서' 진입 → 자동채움 확인 + 체크박스 입력 → 임시저장 → 발행 → 의뢰 상세 복귀.
+// '출고의뢰서' 진입 → 자동채움 확인 + 체크박스 입력 → 임시저장 → 발행 → 출고의뢰서 화면에서 발행 배너 확인.
 const LOCAL_SUPABASE_URL = "http://127.0.0.1:54321";
 const LOCAL_SERVICE_ROLE_KEY =
   "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU";
@@ -143,9 +143,10 @@ test.describe.serial("출고의뢰서 작성 E2E", () => {
     await expect(page.getByRole("button", { name: "소화기" })).toBeVisible();
     await expect(page.getByLabel("건조기 설치 메모")).toHaveValue("에어드라이어 1대");
 
-    // 5) 발행 + PDF 생성 → 의뢰 상세로 복귀
+    // 5) 발행 + PDF 생성 → 출고의뢰서 화면에 머물며 발행 배너(PDF 생성 상태) 노출
     await page.getByTestId("release-issue").click();
-    await page.waitForURL(new RegExp(`/admin/applications/${appId}$`), { timeout: 20_000 });
+    await expect(page.getByText(/발행됨 \(V1\)/)).toBeVisible({ timeout: 20_000 });
+    await expect(page).toHaveURL(new RegExp(`/admin/applications/${appId}/release-order$`));
   });
 
   test("발행본 재진입 → 수정 임시저장 → 새 버전(V2) 생성 + 버전 이력 노출", async ({ page }) => {

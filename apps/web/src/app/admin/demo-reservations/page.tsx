@@ -82,8 +82,9 @@ export default async function DemoReservationsPage({
         </div>
         <DayTimeline date={date} reservations={reservations} canWrite={canWrite} />
       </div>
-      <DemoSavedToast />
+      {/* 순서 중요: Toaster가 먼저 마운트(구독)돼야 DemoSavedToast의 toast()가 사라지지 않는다. */}
       <Toaster position="bottom-center" />
+      <DemoSavedToast />
     </section>
   );
 }

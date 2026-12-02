@@ -95,6 +95,9 @@ export const requireEquipmentManage = () => requirePermission("equipment.manage"
 export const requireCustomersEdit = () => requirePermission("customers.edit");
 export const requireCustomersDelete = () => requirePermission("customers.delete");
 export const requireCustomersViewAll = () => requirePermission("customers.view_all");
+// 고객 목록·상세 열람 — 등록·수정 권한 또는 전체조회 권한(조회 전용). 수정 화면은 requireCustomersEdit 유지.
+// 사이드바 '고객' 메뉴 노출 조건(customers.edit OR customers.view_all)과 같아야 한다.
+export const requireCustomersRead = () => requireAnyPermission(["customers.edit", "customers.view_all"]);
 export const requireConsumablesManage = () => requirePermission("consumables.manage");
 export const requireUsersManage = () => requirePermission("users.manage");
 export const requireQuotesWrite = () => requirePermission("quotes.write");

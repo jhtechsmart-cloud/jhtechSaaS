@@ -53,6 +53,7 @@ type Props =
       // edit 모드: 초기값 포함
       company: CompanyFormValues;
       ledgerNo?: number | null; // 헤더 서브라인용(구 시스템 장부번호, 편집 불가)
+      canDelete?: boolean; // 고객 삭제 권한(customers.delete) — 없으면 [삭제] 숨김(눌러도 서버가 거부하던 버튼)
     };
 
 // react-hook-form input 타입(z.input — 미입력 필드 string)
@@ -323,7 +324,7 @@ export function CompanyForm(props: Props) {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          {props.mode === "edit" && (
+          {props.mode === "edit" && props.canDelete && (
             <button
               type="button"
               onClick={() => {

@@ -191,7 +191,9 @@ export function WpPanel({
             <button
               type="button"
               disabled={disabled}
-              onClick={() => run("publish")}
+              onClick={() => {
+                if (window.confirm("이 장비 글을 실제 홈페이지(jhtech.co.kr)에 공개합니다. 계속할까요?")) run("publish");
+              }}
               className="rounded-full bg-accent px-3.5 py-1.5 text-small font-medium text-white disabled:opacity-50"
             >
               홈페이지 발행
@@ -215,7 +217,9 @@ export function WpPanel({
             <button
               type="button"
               disabled={disabled}
-              onClick={() => run("refresh")}
+              onClick={() => {
+                if (window.confirm("공개 중인 홈페이지 글을 지금 내용으로 바꿉니다. 계속할까요?")) run("refresh");
+              }}
               className="rounded-full bg-accent px-3.5 py-1.5 text-small font-medium text-white disabled:opacity-50"
             >
               홈페이지 갱신

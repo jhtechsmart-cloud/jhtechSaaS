@@ -133,4 +133,4 @@ export type PdfStatus =
   | { state: "failed"; error: string }
   | { state: "none" };
 
-export type EmailStatus = "sent" | "pending" | "sending" | "failed" | "skipped";
+export type EmailStatus = "sent" | "simulated" | "pending" | "sending" | "failed" | "skipped";
