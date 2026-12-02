@@ -20,6 +20,7 @@ import type {
   EquipmentOptionRow,
 } from "@/lib/demo-reservations/queries";
 import type { CategoryNode } from "@/lib/equipment/category-tree";
+import { maskPhoneTyping } from "@/lib/customers/input-mask";
 import { CustomerCombobox } from "./CustomerCombobox";
 import { TimeSlotPicker } from "./TimeSlotPicker";
 
@@ -92,8 +93,9 @@ export interface ReservationFormInitial {
   customerName: string;
   equipmentIds: string[];
   assigneeId: string | null;
-  visitorName: string;
   visitorPhone: string;
+  // 폼에 입력칸은 없지만 과거 예약에 저장된 방문자명을 수정 저장 시 보존(update RPC가 전 필드를 갱신하므로)
+  visitorName?: string;
   startTime: string;
   durationMin: DurationOption;
   memo: string;
@@ -130,8 +132,10 @@ export function NewReservationForm({
   });
   const [equipmentIds, setEquipmentIds] = useState<string[]>(initial?.equipmentIds ?? []);
   const [assigneeId, setAssigneeId] = useState(initial?.assigneeId ?? "");
-  const [visitorName, setVisitorName] = useState(initial?.visitorName ?? "");
-  const [visitorPhone, setVisitorPhone] = useState(initial?.visitorPhone ?? "");
+  // 저장된 값도 하이픈 마스킹해 표시(수정 모드 프리필)
+  const [visitorPhone, setVisitorPhone] = useState(
+    initial?.visitorPhone ? maskPhoneTyping(initial.visitorPhone) : "",
+  );
   const [memo, setMemo] = useState(initial?.memo ?? "");
   const [durationMin, setDurationMin] = useState<DurationOption>(initial?.durationMin ?? 60);
   const [startTime, setStartTime] = useState<string | null>(initial?.startTime ?? null);
@@ -185,7 +189,7 @@ export function NewReservationForm({
       customerName: customer.customerName,
       equipmentIds,
       assigneeId: assigneeId || null,
-      visitorName,
+      visitorName: initial?.visitorName ?? "",
       visitorPhone,
       date,
       startTime,
@@ -227,7 +231,16 @@ export function NewReservationForm({
         <Field label="고객 *">
           <CustomerCombobox value={customer} onChange={setCustomer} />
         </Field>
-        <Field label="담당자">
+        <Field label="연락처">
+          <input
+            value={visitorPhone}
+            onChange={(e) => setVisitorPhone(maskPhoneTyping(e.target.value))}
+            inputMode="numeric"
+            placeholder="010-0000-0000"
+            className={`${INPUT_CLS} tabular-nums`}
+          />
+        </Field>
+        <Field label="영업담당자">
           <select
             value={assigneeId}
             onChange={(e) => setAssigneeId(e.target.value)}
@@ -240,22 +253,6 @@ export function NewReservationForm({
               </option>
             ))}
           </select>
-        </Field>
-        <Field label="방문자">
-          <input
-            value={visitorName}
-            onChange={(e) => setVisitorName(e.target.value)}
-            placeholder="방문자 이름"
-            className={INPUT_CLS}
-          />
-        </Field>
-        <Field label="연락처">
-          <input
-            value={visitorPhone}
-            onChange={(e) => setVisitorPhone(e.target.value)}
-            placeholder="010-0000-0000"
-            className={`${INPUT_CLS} tabular-nums`}
-          />
         </Field>
         <Field label="날짜 *">
           <input

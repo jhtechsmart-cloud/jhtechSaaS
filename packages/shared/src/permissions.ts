@@ -110,6 +110,42 @@ const PERMISSION_REGISTRY_RAW = [
     description: "미배정 A/S를 본인 담당으로 가져오기",
     group: "A/S",
   },
+  {
+    key: "service_requests.create",
+    label: "A/S 대행 접수",
+    description: "전화·방문으로 받은 A/S를 콘솔에서 고객 대신 접수(#281)",
+    group: "A/S",
+  },
+  {
+    key: "service_reports.write",
+    label: "서비스 리포트 작성",
+    description: "현장 서비스 리포트 작성·확정 (as.jhtech.co.kr 현장 콘솔)",
+    group: "A/S",
+  },
+  {
+    key: "service_reports.view",
+    label: "서비스 리포트 조회",
+    description: "발행·무효 리포트 조회(작성 중 문서는 제외) — 고객 응대 시 직전 A/S 확인용",
+    group: "A/S",
+  },
+  {
+    key: "service_reports.view_all",
+    label: "서비스 리포트 전체조회",
+    description: "담당 무관 모든 서비스 리포트 조회 (없으면 본인 작성 draft + 발행본만)",
+    group: "A/S",
+  },
+  {
+    key: "service_reports.approve",
+    label: "서비스 리포트 승인(결재)",
+    description: "확정된 서비스 리포트를 등록 직인으로 승인(본부장 결재). 승인 버튼은 이 키 보유자에게만 표시(#285)",
+    group: "A/S",
+  },
+  {
+    key: "service_reports.complete",
+    label: "서비스 리포트 완료 처리(세금계산서)",
+    description: "승인본 확인 후 세금계산서 발행 여부를 기록하고 A/S를 완료 처리(관리부, #285)",
+    group: "A/S",
+  },
   // ── 소모품신청 (supply_requests) ──
   {
     key: "supply_requests.view_all",
@@ -186,6 +222,9 @@ export const SALES_PRESET: PermissionKey[] = [
   "release_orders.write",
   "service_requests.status",
   "service_requests.claim",
+  "service_requests.create",
+  // 발행 리포트 조회 — 고객 응대 시 직전 A/S 확인. draft는 포함되지 않는다(view_all 아님).
+  "service_reports.view",
   "supply_requests.status",
   "supply_requests.claim",
   "demo_reservations.write",

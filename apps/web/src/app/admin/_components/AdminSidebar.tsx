@@ -4,6 +4,7 @@ import { useState } from "react";
 import { usePathname } from "next/navigation";
 import { signOut } from "@/app/login/actions";
 import { roleLabel } from "@/lib/avatar/avatar";
+import { BrandMark } from "@/components/BrandMark";
 import { Icon } from "./Icon";
 import { UserAvatar } from "./UserAvatar";
 import { SidebarNav, type NavItem } from "./SidebarNav";
@@ -20,12 +21,14 @@ export function AdminSidebar({
   isAdmin,
   initialOverride,
   userName,
+  userPosition,
   avatarUrl,
 }: {
   items: NavItem[];
   isAdmin: boolean;
   initialOverride: boolean | null;
   userName: string | null;
+  userPosition: string | null;
   avatarUrl: string | null;
 }) {
   const pathname = usePathname();
@@ -55,12 +58,10 @@ export function AdminSidebar({
     >
       {/* 브랜드 + 토글 */}
       <div className="flex items-center gap-2.5 px-3.5 py-5">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent text-white shadow-sm">
-          <Icon name="dashboard" size={18} />
-        </span>
+        <BrandMark size={36} />
         <span className={`flex min-w-0 flex-1 flex-col leading-tight ${fade(expanded)}`}>
           <span className="truncate text-body font-extrabold tracking-tight text-accent-2">재현테크</span>
-          <span className="truncate text-micro text-sidebar-text">견적관리 콘솔</span>
+          <span className="truncate text-micro text-sidebar-text">관리 콘솔</span>
         </span>
         <button
           onClick={toggle}
@@ -100,7 +101,8 @@ export function AdminSidebar({
         <UserAvatar imageUrl={avatarUrl} name={userName} fallback={isAdmin ? "관" : "영"} variant="soft" size={36} />
         <span className={`flex min-w-0 flex-col overflow-hidden leading-tight ${expanded ? "flex-1" : "w-0"} ${fade(expanded)}`}>
           <span className="truncate text-small font-semibold text-text">{userName ?? "사용자"}</span>
-          <span className="truncate text-micro text-sidebar-text">{roleLabel(isAdmin)}</span>
+          {/* 직책(profiles.position) — 미설정이면 역할 라벨로 폴백 */}
+          <span className="truncate text-micro text-sidebar-text">{userPosition ?? roleLabel(isAdmin)}</span>
         </span>
         <form action={signOut} className={`overflow-hidden ${expanded ? "shrink-0" : "w-0"} ${fade(expanded)}`}>
           <button className="text-sidebar-text transition-colors hover:text-danger" aria-label="로그아웃" title="로그아웃">

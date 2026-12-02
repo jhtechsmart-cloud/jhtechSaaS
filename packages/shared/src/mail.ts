@@ -24,6 +24,7 @@ export interface MailSendResult {
   raw: unknown;
   error?: string;
   permanent?: boolean; // true=영구 실패(재시도 금지), false=재시도 가능
+  simulated?: boolean; // true=가짜 발송기 — 실제 메일은 나가지 않음(email_log.simulated로 기록)
 }
 
 export interface MailSender {
@@ -42,7 +43,7 @@ export class FakeMailSender implements MailSender {
       return { ok: false, raw: null, error: "fake-fail", permanent: this.failPermanent };
     }
     this.sent.push(msg);
-    return { ok: true, raw: { code: "SUC" } };
+    return { ok: true, raw: { code: "SUC" }, simulated: true };
   }
 }
 
@@ -199,4 +200,113 @@ export function composeQuoteEmailHtml(p: {
 
     `</table></td></tr></table></div>`,
   ].join("");
+}
+
+// 서비스 리포트 발송 메일 — 견적 메일과 동일 브랜드 셸(테이블 기반·인라인 스타일).
+// 링크는 7일 서명URL(서명·개인정보 문서라 견적 30일보다 짧게 — autoplan 결정#4).
+export function defaultServiceReportEmail(p: { customerName: string; seqNo: string }): {
+  subject: string;
+  body: string;
+} {
+  const name = p.customerName.trim() || "고객";
+  return {
+    subject: `[${SUPPLIER_NAME}] 서비스 리포트 - ${p.seqNo}`,
+    body: `${name} 담당자님,\n\n금일 진행된 장비 점검·수리 결과 리포트를 보내드립니다.\n아래 링크에서 서비스 리포트(PDF)를 확인하실 수 있습니다.\n\n문의사항은 회신 부탁드립니다.\n감사합니다.`,
+  };
+}
+
+export function composeServiceReportEmailHtml(p: {
+  body: string;
+  downloadUrl: string;
+  seqNo: string;
+  deviceName: string;
+}): string {
+  const bodyHtml = escapeHtml(p.body).replace(/\r?\n/g, "<br>");
+  const url = escapeHtml(p.downloadUrl);
+  const seqNo = escapeHtml(p.seqNo);
+  const deviceName = escapeHtml(p.deviceName);
+  const font = "font-family:'Apple SD Gothic Neo','Malgun Gothic',Helvetica,Arial,sans-serif";
+  return [
+    `<div style="margin:0;padding:24px 12px;background:#f4f6f5;${font}">`,
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f6f5"><tr><td align="center">`,
+    `<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:#ffffff;border:1px solid #e3e8e6;border-radius:12px;overflow:hidden">`,
+    `<tr><td style="background:${PINE};padding:22px 28px">`,
+    `<div style="color:#ffffff;font-size:19px;font-weight:700;letter-spacing:.3px">${escapeHtml(SUPPLIER.name)}</div>`,
+    `<div style="color:#cde7dd;font-size:13px;margin-top:5px">서비스 리포트를 보내드립니다</div>`,
+    `</td></tr>`,
+    `<tr><td style="padding:26px 28px">`,
+    `<div style="color:#1a1a1a;font-size:15px;line-height:1.7">${bodyHtml}</div>`,
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:22px 0;background:${PINE_SOFT};border-left:4px solid ${PINE};border-radius:6px"><tr><td style="padding:14px 16px">`,
+    `<div style="color:#5b6f69;font-size:12px;margin-bottom:3px">리포트 번호</div>`,
+    `<div style="color:${PINE};font-size:16px;font-weight:700;font-family:'Courier New',monospace">${seqNo}</div>`,
+    `<div style="color:#5b6f69;font-size:12px;margin-top:8px">대상 장비</div>`,
+    `<div style="color:#1a2a25;font-size:14px;font-weight:600">${deviceName}</div>`,
+    `</td></tr></table>`,
+    `<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:6px auto 14px"><tr>`,
+    `<td align="center" style="border-radius:8px;background:${PINE}">`,
+    `<a href="${url}" style="display:inline-block;padding:15px 38px;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;letter-spacing:.3px">🧾&nbsp;&nbsp;서비스 리포트(PDF) 확인</a>`,
+    `</td></tr></table>`,
+    `<div style="text-align:center;color:#8a9b95;font-size:12px;line-height:1.6">버튼이 보이지 않으면 <a href="${url}" style="color:${PINE}">여기</a>를 눌러 주세요.<br>보안을 위해 링크는 7일 후 만료됩니다.</div>`,
+    `</td></tr>`,
+    `<tr><td style="background:#f4f6f5;border-top:1px solid #e3e8e6;padding:18px 28px">`,
+    `<div style="color:#3a4a45;font-size:13px;font-weight:700;margin-bottom:4px">${escapeHtml(SUPPLIER.name)}</div>`,
+    `<div style="color:#5b6f69;font-size:12px;line-height:1.7">${escapeHtml(SUPPLIER.address)}<br>본사 ${escapeHtml(SUPPLIER.phoneHQ)} · 대구 ${escapeHtml(SUPPLIER.phoneDaegu)}</div>`,
+    `<div style="color:#a8b5b0;font-size:11px;margin-top:10px">본 메일은 A/S 담당 엔지니어가 발송했습니다.</div>`,
+    `</td></tr>`,
+    `</table></td></tr></table></div>`,
+  ].join("");
+}
+
+// 승인 요청 알림(#285 A-1) — 기사가 확정한 리포트를 승인 권한자(이사)에게 사내 메일로 알린다.
+// 발신자 = 리포트 기사 명의(워커가 결정). 본문은 상세 링크 + 요약(번호·고객·장비·청구액·확정 일시).
+// 수신자가 앱을 열지 않아도 대기열을 알 수 있게 하는 best-effort 알림 — 결재 진행 자체엔 영향 없음.
+export function composeApprovalNoticeEmail(p: {
+  seqNo: string;
+  customerName: string;
+  deviceName: string;
+  engineerName: string;
+  total: number;
+  isFree: boolean;
+  issuedAtLabel: string;
+  detailUrl: string;
+  reminder: boolean;
+}): { subject: string; html: string } {
+  const amount = p.isFree ? "무상" : `${p.total.toLocaleString("ko-KR")}원`;
+  // 제목은 헤더로 나가므로 개행·제어문자를 공백으로(헤더 주입·공급자 거부 방지) + 길이 제한.
+  // eslint-disable-next-line no-control-regex
+  const customer = p.customerName.replace(/[\x00-\x1f\x7f]+/g, " ").trim() || "고객";
+  const subject = `${p.reminder ? "[재알림]" : ""}[승인 요청] ${p.seqNo} ${customer} ${amount}`.slice(0, 200);
+  const url = escapeHtml(p.detailUrl);
+  const font = "font-family:'Apple SD Gothic Neo','Malgun Gothic',Helvetica,Arial,sans-serif";
+  const row = (k: string, v: string) =>
+    `<tr><td style="padding:4px 0;color:#5b6f69;font-size:12px;width:88px">${k}</td><td style="padding:4px 0;color:#1a2a25;font-size:13px;font-weight:600">${v}</td></tr>`;
+  const html = [
+    `<div style="margin:0;padding:24px 12px;background:#f4f6f5;${font}">`,
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f6f5"><tr><td align="center">`,
+    `<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:#ffffff;border:1px solid #e3e8e6;border-radius:12px;overflow:hidden">`,
+    `<tr><td style="background:${PINE};padding:22px 28px">`,
+    `<div style="color:#ffffff;font-size:19px;font-weight:700;letter-spacing:.3px">서비스 리포트 승인 요청${p.reminder ? " (재알림)" : ""}</div>`,
+    `<div style="color:#cde7dd;font-size:13px;margin-top:5px">${p.reminder ? "3일이 지났지만 아직 승인되지 않은 리포트입니다." : "현장에서 확정된 리포트가 결재를 기다리고 있습니다."}</div>`,
+    `</td></tr>`,
+    `<tr><td style="padding:26px 28px">`,
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 18px;background:${PINE_SOFT};border-left:4px solid ${PINE};border-radius:6px"><tr><td style="padding:12px 16px"><table role="presentation" cellpadding="0" cellspacing="0">`,
+    row("리포트 번호", `<span style="font-family:'Courier New',monospace;color:${PINE}">${escapeHtml(p.seqNo)}</span>`),
+    row("고객", escapeHtml(p.customerName)),
+    row("장비", escapeHtml(p.deviceName)),
+    row("청구액", escapeHtml(amount)),
+    row("담당 기사", escapeHtml(p.engineerName)),
+    row("확정 일시", escapeHtml(p.issuedAtLabel)),
+    `</table></td></tr></table>`,
+    `<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:6px auto 14px"><tr>`,
+    `<td align="center" style="border-radius:8px;background:${PINE}">`,
+    `<a href="${url}" style="display:inline-block;padding:15px 38px;color:#ffffff;font-size:16px;font-weight:700;text-decoration:none;letter-spacing:.3px">리포트 확인 · 승인</a>`,
+    `</td></tr></table>`,
+    `<div style="text-align:center;color:#8a9b95;font-size:12px;line-height:1.6">버튼이 보이지 않으면 <a href="${url}" style="color:${PINE}">여기</a>를 눌러 주세요.<br>관리자 콘솔 로그인이 필요합니다.</div>`,
+    `</td></tr>`,
+    `<tr><td style="background:#f4f6f5;border-top:1px solid #e3e8e6;padding:14px 28px">`,
+    `<div style="color:#a8b5b0;font-size:11px">${escapeHtml(SUPPLIER.name)} 내부 알림 메일입니다. 승인 후에는 재알림이 발송되지 않습니다.</div>`,
+    `</td></tr>`,
+    `</table></td></tr></table></div>`,
+  ].join("");
+  return { subject, html };
 }

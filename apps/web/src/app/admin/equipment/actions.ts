@@ -41,11 +41,13 @@ async function replaceOptions(
     .eq("equipment_id", equipmentId);
   if (delErr) return delErr.message;
 
-  const rows = serializeOptions(values.options).map((o) => ({
+  // 폼에 배열된 순서(index)를 sort_order로 보존 → 로드 시 작성 순서 유지.
+  const rows = serializeOptions(values.options).map((o, i) => ({
     equipment_id: equipmentId,
     kind: o.kind,
     name: o.name,
     price: o.price,
+    sort_order: i,
   }));
   if (rows.length === 0) return null;
   const { error: insErr } = await supabase.from("equipment_option").insert(rows);
@@ -82,6 +84,13 @@ export async function createEquipment(
     base_price: v.base_price,
     status: v.status,
     is_demo: v.is_demo,
+    // 홈페이지 등록 체크(#253) — 반영 잡 enqueue는 DB 트리거가 담당(웹은 값만 저장).
+    wp_publish_enabled: v.wp_publish_enabled,
+    // #277 홈페이지 브랜드 — 빈 값은 null(브랜드 카테고리 미부착)
+    wp_brand: v.wp_brand || null,
+    // #262 템플릿 슬롯 — 빈 값은 null(슬롯 숨김)
+    wp_subtitle: v.wp_subtitle || null,
+    wp_series_name: v.wp_series_name || null,
     // 빈 불릿·빈 URL은 저장 단계에서 제거(공개면 phantom 빈 줄/빈 영상섹션 방지).
     highlights: v.highlights.map((h) => h.trim()).filter(Boolean),
     youtube_urls: v.youtube_urls.map((u) => u.trim()).filter(Boolean),
@@ -108,7 +117,8 @@ export async function createEquipment(
   }
 
   revalidatePath("/admin/equipment");
-  redirect("/admin/equipment");
+  // 홈페이지 등록을 켠 저장은 상세로 — 홈페이지 패널(동기화 진행·미리보기)을 바로 보여준다.
+  redirect(v.wp_publish_enabled ? `/admin/equipment/${id}` : "/admin/equipment");
 }
 
 export async function updateEquipment(
@@ -144,6 +154,13 @@ export async function updateEquipment(
       base_price: v.base_price,
       status: v.status,
       is_demo: v.is_demo,
+      // 홈페이지 등록 체크(#253) — 반영 잡 enqueue는 DB 트리거가 담당(웹은 값만 저장).
+      wp_publish_enabled: v.wp_publish_enabled,
+      // #277 홈페이지 브랜드 — 빈 값은 null(브랜드 카테고리 미부착)
+      wp_brand: v.wp_brand || null,
+      // #262 템플릿 슬롯 — 빈 값은 null(슬롯 숨김)
+      wp_subtitle: v.wp_subtitle || null,
+      wp_series_name: v.wp_series_name || null,
       // 빈 불릿·빈 URL은 저장 단계에서 제거(공개면 phantom 빈 줄/빈 영상섹션 방지).
       highlights: v.highlights.map((h) => h.trim()).filter(Boolean),
       youtube_urls: v.youtube_urls.map((u) => u.trim()).filter(Boolean),
@@ -171,7 +188,8 @@ export async function updateEquipment(
   }
 
   revalidatePath("/admin/equipment");
-  redirect("/admin/equipment");
+  // 홈페이지 등록이 켜진 저장은 상세로 — 홈페이지 패널(동기화 진행·미리보기)을 바로 보여준다.
+  redirect(v.wp_publish_enabled ? `/admin/equipment/${id}` : "/admin/equipment");
 }
 
 export async function deleteEquipment(id: string): Promise<EquipmentActionResult> {

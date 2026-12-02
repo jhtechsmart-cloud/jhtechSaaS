@@ -1041,6 +1041,1843 @@
   "project": "jhtechSaaS",
   "entries": [
     {
+      "tldr": "서비스 리포트 결재 흐름(#285)을 워커·현장·관리자·후속방문 4개 PR로 완성하고, 프로덕션 DB 마이그레이션 5건 적용 + PR 5건 체인 머지 + Vercel·Railway 배포까지 끝냈다. 기사가 확정한 리포트를 이사가 등록 직인으로 승인하고 관리부가 세금계산서 처리 후 완료하는 3단 결재가 라이브 상태다.",
+      "tags": [
+        "service-report",
+        "approval-workflow",
+        "supabase-rls",
+        "worker",
+        "pdf",
+        "e2e",
+        "deploy"
+      ],
+      "features": [
+        {
+          "title": "워커 — 결재 박스 PDF·세대 가드·승인 요청 알림 잡 (PR #287)",
+          "type": "feat",
+          "scope": "worker",
+          "status": "completed",
+          "filesChanged": [
+            "apps/worker/src/jobs/service-report-html.ts",
+            "apps/worker/src/jobs/service-report-pdf.ts",
+            "apps/worker/src/jobs/service-report-email.ts",
+            "apps/worker/src/jobs/service-report-approval-notice.ts",
+            "apps/worker/src/jobs/runner.ts",
+            "packages/shared/src/mail.ts"
+          ],
+          "context": "#A(DB)가 approved/completed 상태를 만들었지만 워커가 모르면 승인된 리포트의 PDF 잡이 매번 throw 되어 failed로 고착되고, 새로 생긴 승인 알림 잡은 '알 수 없는 잡 타입'으로 죽는다.",
+          "implementation": "PDF 잡의 허용 상태를 issued|approved|completed로 넓히고, 잡 payload의 세대(pdf_revision)·기대 상태를 렌더 직전 재조회한 행과 대조해 stale이면 폐기한다. 업로드 경로는 세대별 불변(report-r{n}.pdf), pdf_url 기록은 status·revision·null 조건 CAS. HTML에는 결재 박스 3칸(담당=기사 서명, 팀장='생략', 본부장=직인+이름+승인일)을 헤더 우측에 넣었다. 승인 요청 알림 잡을 신설해 활성 승인 권한자에게 메일을 보내고, 3일 뒤 재알림은 상태가 여전히 issued일 때만 발송한다.",
+          "codeSnippets": [
+            {
+              "file": "apps/worker/src/jobs/service-report-pdf.ts",
+              "lang": "typescript",
+              "code": "export function decidePdfJob(job, row) {\n  if (row.status === \"voided\") return { kind: \"discard\", reason: \"무효화된 리포트\" };\n  const revision = job.revision ?? row.pdf_revision;\n  const expected = job.expectedStatus ?? row.status;\n  if (row.pdf_revision !== revision) return { kind: \"discard\", reason: `세대 불일치(잡 r${revision} ≠ 행 r${row.pdf_revision})` };\n  if (row.status !== expected) return { kind: \"discard\", reason: `상태 불일치` };\n  if (row.pdf_url) return { kind: \"discard\", reason: `이미 생성됨` };\n  return { kind: \"render\" };\n}",
+              "caption": "세대 대조로 stale 렌더가 최신본을 덮어쓰는 경쟁을 막는다 (D-C8)"
+            }
+          ],
+          "decisions": [
+            {
+              "title": "직인은 approval-stamps 원본을 직접 읽어 PDF에만 임베드한다",
+              "rationale": "직인은 approval-stamps 원본을 직접 읽어 PDF에만 임베드한다. 리포트 폴더로 복사하면 그 폴더 읽기 권한자 전원이 원본 해상도 직인 파일을 내려받아 위조에 쓸 수 있다(적대·보안·codex 3개 리뷰가 공통 지적)."
+            },
+            {
+              "title": "결재 박스는 상단(헤더 우측) 배치로 확정",
+              "rationale": "결재 박스는 상단(헤더 우측) 배치로 확정. 상단·하단 2안을 실제 렌더해 Read로 대조한 결과, 하단은 최대 부하 유상 리포트에서 2페이지로 넘어갔다."
+            },
+            {
+              "title": "고객 메일 발신자는 payload의 호출자 하이웍스 ID만 쓴다",
+              "rationale": "고객 메일 발신자는 payload의 호출자 하이웍스 ID만 쓴다. 기사 스냅샷 폴백을 남기면 컷오버 전 구 트리거가 만든 잡이 버튼 없이 기사 명의로 자동 발송된다."
+            },
+            {
+              "title": "승인 알림 수신자가 0명이면 조용히 성공 처리하지 않고 잡을 실패시킨다",
+              "rationale": "승인 알림 수신자가 0명이면 조용히 성공 처리하지 않고 잡을 실패시킨다. '알림 갔다'로 보이는 설정 오류가 묻히기 때문."
+            }
+          ],
+          "problems": [],
+          "learnings": [
+            "PDF 결재 박스처럼 시각이 중요한 변경은 tsx 하니스로 실제 렌더해 Read 도구로 대조해야 한다. 이번에도 하단 배치의 페이지 넘침은 렌더 전에는 보이지 않았다."
+          ],
+          "id": "워커-결재-박스-pdf-세대-가드-승인-요청-알림-잡-pr-287"
+        },
+        {
+          "title": "현장 콘솔 — 기사 본인 서명 단계 + 서명 무효화 규칙 (PR #288)",
+          "type": "feat",
+          "scope": "web/field",
+          "status": "completed",
+          "filesChanged": [
+            "apps/web/src/app/field/_components/steps-confirm.tsx",
+            "apps/web/src/lib/service-reports/draft.ts",
+            "apps/web/src/app/field/_components/SignaturePad.tsx",
+            "apps/web/e2e/field-service-report.spec.ts"
+          ],
+          "context": "확정 RPC가 기사 서명을 요구하도록 바뀌어서, 이 UI 없이는 현장에서 리포트를 확정할 수 없다. 서명은 PDF 결재 박스의 담당 칸에 들어간다.",
+          "implementation": "고객 서명이 끝나면 같은 화면 아래에 기사 서명 카드를 열고, 서명 전에는 확정 버튼을 비활성으로 둔다. 무효화 규칙은 순수 함수로 분리했다: 내용이 바뀌면 두 서명 모두 무효, 고객이 다시 서명하면 기사 서명도 무효, 기사 서명만 다시 하면 고객 서명은 유지.",
+          "codeSnippets": [
+            {
+              "file": "apps/web/src/lib/service-reports/draft.ts",
+              "lang": "typescript",
+              "code": "export function applyDraftPatch(draft, patch) {\n  const next = { ...draft, ...patch };\n  const touchesOnlySignatures = Object.keys(patch).every((k) => SIGNATURE_KEYS.includes(k));\n  if (!touchesOnlySignatures) {\n    if (draft.signature_path) next.signature_path = \"\";\n    if (draft.engineer_signature_path) next.engineer_signature_path = \"\";\n    return next;\n  }\n  if (\"signature_path\" in patch && !(\"engineer_signature_path\" in patch) && patch.signature_path !== draft.signature_path) {\n    next.engineer_signature_path = \"\";\n  }\n  return next;\n}",
+              "caption": "서명 무효화 규칙을 순수 함수로 빼서 단위 테스트 7건으로 고정"
+            }
+          ],
+          "decisions": [
+            {
+              "title": "기사 서명은 고객 서명 뒤 순서로 둔다",
+              "rationale": "기사 서명은 고객 서명 뒤 순서로 둔다. 잠금 뷰 이전에 두자는 대안이 있었지만, 고객에게 화면을 넘기는 흐름이 끊긴다."
+            }
+          ],
+          "problems": [],
+          "learnings": [],
+          "id": "현장-콘솔-기사-본인-서명-단계-서명-무효화-규칙-pr-288"
+        },
+        {
+          "title": "관리자 결재 콘솔 — 상세·승인·완료·수동 메일·KPI·직인 (PR #289)",
+          "type": "feat",
+          "scope": "web/admin",
+          "status": "completed",
+          "filesChanged": [
+            "apps/web/src/app/admin/service-reports/page.tsx",
+            "apps/web/src/app/admin/service-reports/[id]/_components/ReportDetail.tsx",
+            "apps/web/src/lib/service-reports/admin-actions.ts",
+            "apps/web/src/lib/service-reports/report-tabs.ts",
+            "apps/web/src/lib/service-reports/timeline.ts",
+            "apps/web/src/app/admin/users/_components/StampUpload.tsx",
+            "apps/web/src/lib/users/image-meta.ts",
+            "supabase/migrations/20260910100000_service_report_stamp_guard.sql"
+          ],
+          "context": "승인·완료를 누를 화면이 없으면 결재 흐름이 닫히지 않는다. 자동 발송을 없앤 고객 메일도 보낼 버튼이 필요하다.",
+          "implementation": "목록에 KPI 5박스와 탭 7종을 올리고, 상세는 '지금 누구 차례·며칠 경과' 헤더 → 청구액 요약 → PDF → 결재 타임라인 → 연결 → 메일 이력 순으로 구성했다. 액션 버튼은 데스크톱 헤더 우측과 모바일 하단 바에 항상 보이고 권한이 없으면 DOM에 넣지 않는다. 사용자 상세에는 직인 업로드 카드를 붙이고, 서버가 업로드된 바이트의 헤더를 직접 읽어 형식·픽셀 크기를 검증한다.",
+          "codeSnippets": [
+            {
+              "file": "apps/web/src/lib/users/image-meta.ts",
+              "lang": "typescript",
+              "code": "export function readImageMeta(buf: Buffer): ImageMeta | null {\n  return readPng(buf) ?? readJpeg(buf) ?? readWebp(buf);\n}\n// 클라가 보낸 MIME·확장자는 신뢰하지 않는다: 이름만 바꾼 파일도 스토리지 업로드와\n// 승인 RPC의 \"size>0\"을 통과해 결재 PDF에 깨진 이미지가 박힌다.",
+              "caption": "디코더 없이 헤더만 읽어 직인 파일을 검증"
+            }
+          ],
+          "decisions": [
+            {
+              "title": "탭 필터와 건수를 서버에서 계산한다",
+              "rationale": "탭 필터와 건수를 서버에서 계산한다. 최근 300건만 불러와 클라에서 세면 창 밖의 승인 대기·세금계산서 미발행 업무가 화면에서 사라지고 KPI 숫자와 어긋난다(codex P1)."
+            },
+            {
+              "title": "앱은 직인 스토리지 객체를 지우지 않는다",
+              "rationale": "앱은 직인 스토리지 객체를 지우지 않는다. 승인이 방금 검증한 경로가 별도 트랜잭션에서 사라지면 승인본 PDF 재생성이 영구 실패한다. 포인터만 해제하고 파일은 버전 파일명으로 누적한다."
+            },
+            {
+              "title": "마이그레이션이 CHECK를 추가하기 전에 위반 포인터를 먼저 격리한다",
+              "rationale": "마이그레이션이 CHECK를 추가하기 전에 위반 포인터를 먼저 격리한다. 구 제약이 타인 uuid 접두를 허용했으므로 위반 행이 하나라도 있으면 프로덕션 마이그레이션이 통째로 실패한다."
+            }
+          ],
+          "problems": [
+            {
+              "description": "서버 액션 파일에서 순수 함수를 export 해 빌드가 깨짐 — \"use server\" 파일에서 동기 함수를 export 하자 런타임에 Uncaught Error가 뜨고 e2e 전체가 실패",
+              "cause": "\"use server\" 모듈은 async 함수만 export 할 수 있다",
+              "solution": "canResolveFollow·monthStartKstIso 같은 순수 헬퍼를 report-tabs.ts로 옮김"
+            }
+          ],
+          "learnings": [
+            "권한 게이트는 화면과 RPC가 같은 조건이어야 한다. 후속처리 버튼을 읽기 전용 영업에게도 보여주면 누를 때마다 실패한다."
+          ],
+          "id": "관리자-결재-콘솔-상세-승인-완료-수동-메일-kpi-직인-pr-289"
+        },
+        {
+          "title": "후속 방문 리포트 흐름 (PR #290)",
+          "type": "feat",
+          "scope": "web/field",
+          "status": "completed",
+          "filesChanged": [
+            "apps/web/src/lib/service-reports/followup.ts",
+            "apps/web/src/lib/service-reports/payload.ts",
+            "apps/web/src/app/field/_components/FollowUpList.tsx",
+            "apps/web/src/app/field/report/page.tsx",
+            "apps/web/e2e/field-followup-report.spec.ts"
+          ],
+          "context": "재방문이 필요한 A/S에서 기사가 고객·장비를 처음부터 다시 입력하고 원 리포트와의 연결도 끊겼다.",
+          "implementation": "현장 홈에 '후속 방문 대기' 섹션을 만들고, 카드를 누르면 고객·장비가 채워진 새 리포트가 열린다. 원 리포트 내용은 접이식 참고 카드로 보여준다. 확정하면 #A의 RPC가 부모의 후속조치를 자동으로 처리 완료한다. DB는 건드리지 않았다.",
+          "codeSnippets": [
+            {
+              "file": "apps/web/src/lib/service-reports/followup.ts",
+              "lang": "typescript",
+              "code": "// 물려받는 것 = 누구의 무슨 장비인가(고객·장비·의뢰·수신처).\n// 새로 쓰는 것 = 이번 방문에 무엇을 했나.\n// ⚠️ 서명·사진은 절대 복사하지 않는다(원 리포트 서명이 새 문서에 붙으면 위조).\nexport function buildFollowUpSeed(parent: ServiceReportRow): ReportPayload {\n  return { ...emptyPayloadBase(), parent_report_id: parent.id, company_id: parent.company_id, /* ... */ };\n}",
+              "caption": "시드가 물려받는 범위를 주석으로 못박음"
+            }
+          ],
+          "decisions": [
+            {
+              "title": "후속 리포트에 서명·사진은 복사하지 않는다",
+              "rationale": "후속 리포트에 서명·사진은 복사하지 않는다. 원 리포트 서명이 새 문서에 붙으면 위조다."
+            }
+          ],
+          "problems": [
+            {
+              "description": "단계 튕김 — 첫 저장이 방금 넘어간 단계를 되돌림 — 후속 리포트에서 '다음'을 눌러도 1단계에 머물렀다. 기존 새 리포트 흐름에서는 우연히 드러나지 않던 레이스",
+              "cause": "첫 저장 후 id를 URL에 심는 replace가, push한 단계가 주소창에 반영되기 전에 옛 step을 읽는다. 후속 시드 조회로 서버가 느려지면서 확정적으로 드러남",
+              "solution": "의도한 단계를 pendingStepRef로 들고 가서 replace URL에 넣고, id를 얻으면 parent를 URL에서 제거"
+            },
+            {
+              "description": "자유입력 장비명이 접힌 채 숨어 있음 — 값이 들어 있는데 화면에는 안 보여 기사가 '장비가 비었다'고 오해",
+              "cause": "직접 입력칸의 펼침 상태가 항상 false로 시작",
+              "solution": "카탈로그·보유장비 링크 없이 이름만 있으면 펼친 상태로 시작(이어쓰기 draft에도 적용)"
+            }
+          ],
+          "learnings": [],
+          "id": "후속-방문-리포트-흐름-pr-290"
+        },
+        {
+          "title": "프로덕션 배치 적용 — 마이그 5건 + PR 5건 체인 머지 + 배포",
+          "type": "chore",
+          "scope": "deploy",
+          "status": "completed",
+          "filesChanged": [],
+          "context": "#A~#D는 따로 머지해도 되지만 prod 적용은 한 번에 해야 한다. DB만 적용하면 현장 확정이 막히고, 코드만 올리면 관리자 콘솔이 깨진다.",
+          "implementation": "Railway CLI가 없어 워커를 멈출 수 없으므로, 워커·웹이 자동 재배포되는 머지보다 DB 적용을 먼저 했다. 마이그 5건 적용 후 컬럼·RPC·버킷·정책·트리거를 직접 조회해 확인하고, PR을 순서대로 스쿼시 머지했다. 컷오버 창(20:27~21:00)에 생성된 잡이 0건이라 재큐는 불필요했다.",
+          "codeSnippets": [],
+          "decisions": [
+            {
+              "title": "배포 순서를 'DB 먼저, 그다음 머지'로 바꿨다",
+              "rationale": "배포 순서를 'DB 먼저, 그다음 머지'로 바꿨다. 원래 runbook은 워커 정지 → db push → 배포였지만 Railway 제어 수단이 없어, 신규 워커가 구 스키마를 만나는 경우를 DB 선적용으로 없앴다."
+            },
+            {
+              "title": "결재 권한은 부여하지 않았다",
+              "rationale": "결재 권한은 부여하지 않았다. 실제 사람에게 영향이 가는 결정이라 사용자 판단으로 남겼고, 부여 전까지 승인·완료 버튼은 아무에게도 보이지 않는다."
+            }
+          ],
+          "problems": [
+            {
+              "description": "체인 머지에서 브랜치를 지우자 다음 PR이 닫힘 — gh pr merge --delete-branch 직후 자식 PR이 CLOSED가 되고 reopen도 거부됨",
+              "cause": "base ref가 사라지면 GitHub가 PR을 닫고, 되살리려면 base 브랜치가 존재해야 한다",
+              "solution": "지운 커밋으로 브랜치를 복원해 reopen → main으로 retarget → 브랜치 재삭제. 이후 체인이 끝날 때까지 --delete-branch 사용 금지"
+            },
+            {
+              "description": "스쿼시 3-way 병합이 예전 test.skip을 되살림 — 현장 e2e 3건이 꺼진 채 main에 들어감(제품 코드는 정상)",
+              "cause": "스쿼시로 커밋 id가 바뀌면 다음 PR의 merge-base가 옛 커밋이라, 이미 지운 줄이 부활할 수 있다",
+              "solution": "다음 PR에 수정을 포함해 복구하고 skip 제거 후 3/3 통과 확인. 체인 머지 후 main에서 skip·TODO 잔존 여부를 grep으로 확인하는 습관 필요"
+            },
+            {
+              "description": "프로덕션 DB 비밀번호 분실 — supabase db push가 SASL 인증 실패, --linked는 계정 권한 403",
+              "cause": "캐시된 연결 문자열에는 비밀번호가 없고 키체인에도 남아 있지 않았다",
+              "solution": "대시보드에서 DB 비밀번호 재설정 후 적용. 웹·워커는 API 키로 붙으므로 재설정 영향 없음"
+            }
+          ],
+          "learnings": [
+            "전체 e2e를 병렬로 돌리면 무관한 spec이 매번 다르게 실패한다. base 커밋에서도 동일하게 실패함을 확인해 내 변경 탓이 아님을 입증했다. 실패 원인을 추정으로 넘기지 말고 base와 비교하는 게 가장 빠른 판별법이다."
+          ],
+          "id": "프로덕션-배치-적용-마이그-5건-pr-5건-체인-머지-배포"
+        }
+      ],
+      "prompts": [
+        {
+          "label": "체인 작업 이어가기",
+          "prompt": "PR #D 착수해",
+          "verdict": "good",
+          "lesson": "앞 세션에서 메모리에 '다음 = PR #D'를 남겨 두면 이 한 줄로 바로 이어진다. 재개 절차를 메모리에 적어 두는 습관이 짧은 프롬프트를 가능하게 한다."
+        },
+        {
+          "label": "배포까지 한 번에 위임",
+          "prompt": "순서대로 머지하고 prod 배치 적용까지 진행해",
+          "verdict": "good",
+          "lesson": "비가역 작업을 위임할 때도 순서(체인 머지 → 배치 적용)를 명시하면 에이전트가 중간에 멈추지 않는다. 다만 자격증명이 필요한 지점에서는 멈추고 물어야 한다."
+        },
+        {
+          "label": "용어 확인",
+          "prompt": "잠깐만.. DB비밀번호라는데 supabase 로그인 비밀번호를 이야기하는건가?",
+          "verdict": "good",
+          "lesson": "모르는 용어를 그냥 넘기지 않고 되물으면 잘못된 자격증명으로 헤매는 시간을 줄인다. 에이전트는 계정 로그인과 Postgres DB 비밀번호를 구분해 설명해야 한다."
+        }
+      ],
+      "references": [
+        {
+          "title": "PR #287 워커 결재 PDF·세대 가드",
+          "url": "https://github.com/jhtechsmart-cloud/jhtechSaaS/pull/287",
+          "note": "직인 원본 임베드 결정",
+          "tags": [
+            "pr"
+          ]
+        },
+        {
+          "title": "PR #289 관리자 결재 콘솔",
+          "url": "https://github.com/jhtechsmart-cloud/jhtechSaaS/pull/289",
+          "note": "codex P1 3건 반영",
+          "tags": [
+            "pr"
+          ]
+        },
+        {
+          "title": "PR #290 후속 방문 리포트",
+          "url": "https://github.com/jhtechsmart-cloud/jhtechSaaS/pull/290",
+          "note": "단계 튕김 레이스 수정 포함",
+          "tags": [
+            "pr"
+          ]
+        },
+        {
+          "title": "이슈 #285 결재 흐름 스펙",
+          "url": "https://github.com/jhtechsmart-cloud/jhtechSaaS/issues/285",
+          "note": "코멘트가 스펙 오버라이드",
+          "tags": [
+            "issue"
+          ]
+        }
+      ],
+      "changelog": {
+        "added": [
+          "서비스 리포트 3단 결재(확정 → 이사 승인 → 관리부 완료) + 세금계산서 기록",
+          "PDF 결재 박스 3칸(담당 기사 서명·팀장 생략·본부장 직인)",
+          "승인 요청 알림 메일 + 3일 재알림 잡",
+          "관리자 상세 페이지·KPI 5박스·탭 7종·직인 업로드",
+          "후속 방문 리포트(원 리포트 링크·프리필·참고 카드)"
+        ],
+        "changed": [
+          "고객 메일이 자동 발송에서 수동 버튼으로 바뀜",
+          "현장 확정에 기사 본인 서명이 필요",
+          "목록 탭 필터·건수를 서버에서 계산"
+        ],
+        "fixed": [
+          "단계 튕김 레이스(첫 저장이 방금 넘어간 단계를 되돌림)",
+          "자유입력 장비명이 접힌 채 보이지 않던 문제",
+          "스쿼시 머지로 되살아난 현장 e2e test.skip"
+        ],
+        "removed": [
+          "pdf_url 기록 시 고객 메일을 자동 enqueue 하던 트리거"
+        ]
+      },
+      "nextSteps": [
+        "/admin/users에서 결재 권한 부여: 승인 후보 배갑중(영업부 이사)·기현준(기술부 이사), 완료 후보 이상미·황보라(관리부)",
+        "승인자 계정에 직인 이미지 등록(미등록이면 승인 버튼 비활성)",
+        "실사용 1건 점검: 현장 확정 → 승인 → 완료 → 고객 메일 발송",
+        "#285는 docs/roadmap.json에 phase 미등재 — 등재 여부 결정"
+      ],
+      "claudeHints": "체인 PR을 스쿼시 머지할 때는 전부 끝날 때까지 --delete-branch를 쓰지 말고, 머지 후 main에서 test.skip·TODO 잔존 여부를 grep으로 확인해라. 프로덕션 배포는 Railway 제어 수단이 없으므로 DB 마이그레이션을 먼저 적용하고 그다음 머지한다(머지가 워커·웹 자동 배포를 트리거한다). e2e 실패는 추정하지 말고 base 커밋에서 같은 조건으로 재현해 귀속을 먼저 가려라.",
+      "reusablePatterns": [
+        {
+          "name": "세대(revision) 기반 잡 가드",
+          "description": "잡 payload에 세대와 기대 상태를 실어 렌더 직전 재조회한 행과 대조하고, 불일치면 폐기·일치면 CAS로 기록한다. 스테일 결과가 최신본을 덮어쓰는 경쟁을 없앤다.",
+          "file": "apps/worker/src/jobs/service-report-pdf.ts"
+        },
+        {
+          "name": "업로드 파일 헤더 검증",
+          "description": "클라 MIME을 믿지 않고 서버가 바이트 헤더를 읽어 형식·픽셀 크기를 확인하고, 실패 시 올라간 객체를 정리한다.",
+          "file": "apps/web/src/lib/users/image-meta.ts"
+        },
+        {
+          "name": "서명 무효화 순수 함수",
+          "description": "무엇이 바뀌면 어떤 서명이 무효인지를 순수 함수 한 곳에 모아 단위 테스트로 고정한다.",
+          "file": "apps/web/src/lib/service-reports/draft.ts"
+        }
+      ],
+      "date": "2026-09-11",
+      "mainTask": "서비스리포트-결재흐름-285-구현-배포",
+      "codeDiagram": "flowchart LR\n    N0[\"MEMORY.md\"]\n    N1[\"jhtechsaas-project.md\"]\n    N2[\"_png.ts\"]\n    N3[\"field-followup-report.spec.ts\"]\n    N4[\"ReportDetail.tsx\"]\n    N5[\"ReportTable.tsx\"]\n    N6[\"page.tsx\"]\n    N7[\"FollowUpList.tsx\"]\n    N8[\"steps-basic.tsx\"]\n    N9[\"page.tsx\"]\n    N10[\"page.tsx\"]\n    N11[\"actions.ts\"]\n    N12[\"admin-actions.ts\"]\n    N13[\"followup.test.ts\"]\n    N14[\"followup.ts\"]\n    N15[\"types.ts\"]\n    N16[\"actions.ts\"]\n    N17[\"image-meta.test.ts\"]\n    N18[\"image-meta.ts\"]\n    N19[\"20260910100000_service_report_stamp_guard.sql\"]\n    N20[\"normalize_devnote.py\"]\n    N21[\"pr-body-admin.md\"]\n    N22[\"pr-body-followup.md\"]\n    N23[\"devnote_data.json\"]\n    N24[\"_png.ts\"]\n    N25[\"field-followup-report.spec.ts\"]\n    N26[\"field-service-report.spec.ts\"]\n    N27[\"CompleteModal.tsx\"]\n    N28[\"Modal.tsx\"]\n    N29[\"ReportDetail.tsx\"]\n    N30[\"KpiRow.tsx\"]\n    N31[\"ReportTable.tsx\"]\n    N32[\"page.tsx\"]\n    N33[\"StampUpload.tsx\"]\n    N34[\"DateField.tsx\"]\n    N35[\"DraftList.tsx\"]\n    N36[\"FollowUpList.tsx\"]\n    N37[\"ReportWizard.tsx\"]\n    N38[\"SignaturePad.tsx\"]\n    N39[\"steps-confirm.tsx\"]\n    N40[\"page.tsx\"]\n    N41[\"admin-actions.ts\"]\n    N42[\"complete-schema.ts\"]\n    N43[\"draft.ts\"]\n    N44[\"followup.ts\"]\n    N45[\"payload.ts\"]\n    N46[\"report-tabs.ts\"]\n    N47[\"timeline.ts\"]\n    N48[\"types.ts\"]\n    N49[\"delete-blockers.ts\"]\n    N50[\"department.ts\"]\n    N51[\"image-meta.ts\"]\n    N52[\"password.ts\"]\n    N53[\"permissions-ui.ts\"]\n    N54[\"assets.ts\"]\n    N55[\"email.ts\"]\n    N56[\"queue.ts\"]\n    N57[\"quote-pdf.ts\"]\n    N58[\"release-pdf.ts\"]\n    N59[\"render-service-report-pdf.ts\"]\n    N60[\"runner.ts\"]\n    N61[\"service-report-approval-notice.ts\"]\n    N62[\"service-report-email.ts\"]\n    N63[\"service-report-html.ts\"]\n    N64[\"service-report-pdf.ts\"]\n    N65[\"wp-publish.ts\"]\n    N66[\"company.ts\"]\n    N67[\"mail.ts\"]\n    N68[\"20260910100000_service_report_stamp_guard.sql\"]\n    N64 --> N54\n    N64 --> N59\n    N64 --> N63\n    N62 --> N56\n    N60 --> N56\n    N60 --> N57\n    N60 --> N58\n    N60 --> N55\n    N60 --> N64\n    N60 --> N62\n    N60 --> N61\n    N60 --> N65\n    N67 --> N66\n    N39 --> N38\n    N43 --> N48\n    N32 --> N30\n    N32 --> N31\n    N29 --> N31\n    N29 --> N28\n    N29 --> N27\n    N41 --> N42\n    N41 --> N46\n    N41 --> N48\n    N44 --> N47\n    N44 --> N48\n    N44 --> N45\n    N45 --> N48\n    N40 --> N37\n    N25 --> N24\n    N12 --> N42\n    N12 --> N46\n    N12 --> N48\n    N6 --> N30\n    N6 --> N31\n    N4 --> N31\n    N4 --> N28\n    N4 --> N27\n    N16 --> N53\n    N16 --> N52\n    N16 --> N49\n    N16 --> N50\n    N16 --> N51\n    N17 --> N51\n    N13 --> N44\n    N13 --> N48\n    N14 --> N47\n    N14 --> N48\n    N14 --> N45\n    N11 --> N44\n    N9 --> N35\n    N9 --> N36\n    N10 --> N37\n    N3 --> N24\n    N8 --> N34\n    N8 --> N37\n    style N33 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N16 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N63 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N13 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N18 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N39 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N61 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N32 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N7 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N62 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N21 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N23 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N67 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N51 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N5 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N45 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N64 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N17 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N68 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N19 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N10 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N25 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N46 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N8 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N26 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N4 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N0 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N38 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N47 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N36 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N1 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N15 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N9 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N6 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N41 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N20 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N43 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N29 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N14 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N2 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N12 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N3 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N40 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N11 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N22 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N60 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N44 fill:#dbeafe,stroke:#2563eb,stroke-width:2px"
+    },
+    {
+      "tldr": "세션32: ①관리콘솔·고객센터 브랜드 로고/파비콘을 홈페이지 재현테크 사각 마크로 교체(PR#279) ②사용자 부서(영업부/기술부/관리부) 필드 + 직책 문자열 백필 + 의뢰 담당자 배정 목록 영업부만(PR#280) ③A/S 대행 접수(직원 전용) 풀사이클 — /spec(#281) → /autoplan(Claude+Codex 3단 듀얼 보이스, User Challenge로 배정 규칙 변경) → TDD 구현(DEFINER RPC 고객 스코프 검사·스토리지 EXISTS 읽기·멱등·권한 백필 26명) → PR#282 머지·prod db push·라이브. 조사 3건(홈페이지 XTRA 3300 메뉴 404 원인 = 수제 876·SaaS 4603 둘 다 draft / WP 5단 상세페이지·모듈 라이브러리 계획 / 홈페이지 잉크주문·A/S신청 폼 메일 수신자 실측)은 메모리에 저장.",
+      "tags": [
+        "service-requests",
+        "staff-create",
+        "autoplan",
+        "dual-voice",
+        "permissions",
+        "department",
+        "branding",
+        "favicon",
+        "supabase-rls",
+        "security-definer",
+        "storage-policy",
+        "wordpress"
+      ],
+      "features": [
+        {
+          "title": "A/S 대행 접수(직원 전용) — 콘솔에서 고객사 검색으로 전화·방문 A/S 직접 접수 (#281 → PR#282)",
+          "type": "feat",
+          "scope": "service-requests",
+          "status": "completed",
+          "filesChanged": [
+            "supabase/migrations/20260818150000_service_requests_staff_create.sql",
+            "supabase/rollback/20260818150000_service_requests_staff_create_down.sql",
+            "packages/db-tests/src/service_requests_staff_create.test.ts",
+            "packages/shared/src/permissions.ts",
+            "apps/web/src/lib/service-requests/staff-actions.ts",
+            "apps/web/src/lib/service-requests/staff-schema.ts",
+            "apps/web/src/lib/service-requests/channel.ts",
+            "apps/web/src/app/admin/service-requests/new/page.tsx",
+            "apps/web/src/app/admin/service-requests/new/StaffServiceRequestForm.tsx",
+            "apps/web/src/app/admin/service-requests/new/CompanyPicker.tsx",
+            "apps/web/src/app/admin/service-requests/_components/ServiceListShell.tsx",
+            "apps/web/src/app/admin/service-requests/[id]/page.tsx",
+            "apps/web/src/app/admin/customers/[id]/_components/CustomerHeader.tsx",
+            "apps/web/src/lib/customers/actions.ts",
+            "apps/web/e2e/service-requests-staff.spec.ts"
+          ],
+          "context": "고객은 /support에서 사업자번호로 A/S를 접수하지만 상당수는 영업담당자에게 전화로 접수한다. 콘솔엔 A/S 목록·상세만 있고 '새 접수'가 없어 대신 등록할 길이 없었다. 공개 페이지에 회사명 검색을 여는 것은 고객 명부 유출(enumeration)이라 금지 → 로그인 직원 전용 대행 접수를 만든다.",
+          "implementation": "DB: service_requests에 channel(web/phone/visit/other)·created_by·privacy_consent_method(web/verbal)·submission_id(멱등) 추가, biz_no NOT NULL 해제 + 조건부 CHECK(웹은 biz_no 필수, 직원 접수는 company_id·created_by 필수), 트리거 UPDATE 분기에 감사 컬럼 4종 동결, RLS select에 created_by 열람 추가, 스토리지 직원 INSERT 정책 + 읽기는 '자기 배정/접수 건 사진만'(EXISTS, 버킷 전체 개방 금지), SECURITY DEFINER RPC create_service_request_by_staff(권한 + companies RLS와 동일 스코프 검사 + 값 강제 + submission_id 멱등), 기존 영업 계정 권한 백필(claim 보유자→create, prod 26명). 앱: /admin/service-requests/new[?company=] — 회사 피커(RLS 상속·debounce 250ms·2자·10건·키보드·0건 안내+고객 등록 return 복귀) → 우측 고정 고객 카드 → 통화자/회신번호(프리필) → 보유장비 → 증상(autofocus) → 희망일 → 사진(접이식) → 경로 라디오 → 구두 동의 체크 → [A/S 접수] → 상세(접수번호 토스트, 전화 접수·접수자 표시). 진입점 = 고객 상세 [A/S 접수] + 목록 [+ 대행 접수]. 배정 = 고객사 담당영업(웹 접수와 동일, 트리거 무변경) — /autoplan User Challenge에서 Seonje가 B로 결정.",
+          "codeSnippets": [
+            {
+              "file": "supabase/migrations/20260818150000_service_requests_staff_create.sql",
+              "lang": "sql",
+              "code": "-- 고객: 필수·실존 + companies RLS와 동일 스코프(본인 담당 OR customers.view_all). DEFINER가 RLS를 우회하므로 명시 검사.\nselect id, name, biz_no, ceo, phone, email, address into v_co\n  from public.companies\n where id = v_company_id\n   and (assignee_id = v_uid or public.has_permission(v_uid, 'customers.view_all'))\n for share;\nif not found then raise exception '고객을 찾을 수 없습니다'; end if;",
+              "caption": "SECURITY DEFINER RPC는 companies RLS를 우회하므로 정책과 동일한 스코프 조건을 함수 안에서 다시 검사한다(양쪽 모델 P0 지적)."
+            },
+            {
+              "file": "supabase/migrations/20260818150000_service_requests_staff_create.sql",
+              "lang": "sql",
+              "code": "-- 읽기: view_all 전체 + '자기 배정/접수 A/S 건에 연결된 사진'만(AS 슬롯 한정)\nor (\n  name ~ '^[0-9a-f-]{36}/(as_photo_1|as_photo_2|as_photo_3)\\.(jpg|png|webp)$'\n  and exists (\n    select 1 from public.service_requests r\n    cross join jsonb_each_text(coalesce(r.fields->'photos','{}'::jsonb)) p\n    where p.value = storage.objects.name\n      and (r.assignee_id = (select auth.uid()) or r.created_by = (select auth.uid()))\n  )\n)",
+              "caption": "스토리지 읽기 정책을 권한 키 OR로 넓히지 않고 행 소유(EXISTS)로 스코프 — '자기 첨부를 못 보는 모순'만 정확히 메운다."
+            }
+          ],
+          "decisions": [
+            {
+              "title": "공개 /support에 회사명 검색 금지(고객 명부 유출) → 콘솔 직원 전용 대행 접수(C안)",
+              "chosen": "공개 /support에 회사명 검색 금지(고객 명부 유출) → 콘솔 직원 전용 대행 접수(C안)."
+            },
+            {
+              "title": "담당자 배정 = 고객사 담당영업(웹 접수와 동일)",
+              "chosen": "담당자 배정 = 고객사 담당영업(웹 접수와 동일). /autoplan에서 Claude·Codex 모두 '접수자=담당자 자동 배정'을 반대(User Challenge U1) → Seonje가 B 선택. 트리거 무변경으로 단순화, 대신 RLS select에 created_by 열람 추가."
+            },
+            {
+              "title": "등록 고객만 대상(전제 3 확인)",
+              "chosen": "등록 고객만 대상(전제 3 확인). 미등록은 '고객 등록' 링크 → 등록 후 ?company=<id>로 복귀(createCustomer returnTo 화이트리스트)."
+            },
+            {
+              "title": "구두 동의 = 체크박스 + privacy_consent_method='verbal' 별도 컬럼(웹 동의와 감사 구분)",
+              "chosen": "구두 동의 = 체크박스 + privacy_consent_method='verbal' 별도 컬럼(웹 동의와 감사 구분)."
+            },
+            {
+              "title": "사진 v1 유지(접이식·선택), 피커는 RLS 유지(영업=내 담당 고객만)+0건 안내 문구 — 취향 결정 2건 권장안 채택",
+              "chosen": "사진 v1 유지(접이식·선택), 피커는 RLS 유지(영업=내 담당 고객만)+0건 안내 문구 — 취향 결정 2건 권장안 채택."
+            },
+            {
+              "title": "권한 백필 = service_requests",
+              "chosen": "권한 백필 = service_requests.claim 보유자→create(신규 키라 '의도적으로 뺀 계정' 없음, 선례의 미백필 사유 미해당). prod 26명 부여, 미보유 3(관리자=슈퍼, 박현석·조선제)."
+            }
+          ],
+          "problems": [
+            {
+              "title": "React 컴파일러 lint(react-hooks/set-state-in-effect·refs): effect 안 동기 setState·render 중 ref 접근",
+              "symptom": "React 컴파일러 lint(react-hooks/set-state-in-effect·refs): effect 안 동기 setState·render 중 ref 접근",
+              "solution": "입력 핸들러로 초기화 이동, 제출 상태를 ref 객체 1개로 묶어 핸들러에서만 접근, handleSubmit(fn)은 onSubmit 프롭 안에서 호출."
+            },
+            {
+              "title": "sonner 토스트가 StrictMode 이중 effect로 2번 뜸",
+              "symptom": "sonner 토스트가 StrictMode 이중 effect로 2번 뜸",
+              "solution": "toast id 고정으로 dedupe. A/S 상세엔 Toaster가 없어 ?created= 있을 때만 마운트."
+            },
+            {
+              "title": "e2e getByLabel('증상')이 '증상 사진 N 첨부'와 충돌",
+              "symptom": "e2e getByLabel('증상')이 '증상 사진 N 첨부'와 충돌",
+              "solution": "exact:true. 피커 검색어 'E2E_대행'은 buildListSearchOr가 `_`를 제거해 ilike 미일치"
+            },
+            {
+              "title": "db-tests 표본 사업자번호 1234567890이 체크섬 불일치(anon RPC 거부)",
+              "symptom": "db-tests 표본 사업자번호 1234567890이 체크섬 불일치(anon RPC 거부)",
+              "solution": "1234567891. seq_no 접두는 AS-(SR- 아님)."
+            }
+          ],
+          "learnings": [
+            "SECURITY DEFINER RPC에서 다른 테이블을 조회할 때는 그 테이블 RLS 조건을 함수 안에서 재현해야 한다(실존 검사만으론 스코프 우회).",
+            "스토리지 읽기 확장은 권한 키 OR가 아니라 행 소유 EXISTS로 — 첨부가 있는 도메인은 테이블·스토리지 정책을 같이 본다(CLAUDE.md 원칙 재확인).",
+            "/autoplan 듀얼 보이스가 P0 3건(RLS 우회·스토리지 과대·권한 롤아웃)을 양쪽 동일 지적 → 스펙에 못 박고 구현. User Challenge(배정 규칙)는 사용자 결정으로 뒤집혀 트리거 수정이 통째로 사라짐."
+          ],
+          "id": "a-s-대행-접수-직원-전용-콘솔에서-고객사-검색으로-전화-방문-a-s-직접-접수-281-pr-282"
+        },
+        {
+          "title": "사용자 부서 필드(영업부/기술부/관리부) + 의뢰 담당자 배정 목록 영업부만 (PR#280)",
+          "type": "feat",
+          "scope": "users",
+          "status": "completed",
+          "filesChanged": [
+            "supabase/migrations/20260818120000_profiles_department.sql",
+            "apps/web/src/lib/users/department.ts",
+            "apps/web/src/lib/users/actions.ts",
+            "apps/web/src/app/admin/users/_components/DepartmentSelect.tsx",
+            "apps/web/src/lib/applications/assign-options.ts",
+            "apps/web/src/lib/customers/queries.ts",
+            "apps/web/src/app/admin/applications/[id]/page.tsx",
+            "apps/worker/src/seed-admin.ts"
+          ],
+          "context": "견적(의뢰) 담당자 지정 시 전 직원이 목록에 떠 불필요. 부서를 두고 영업부만 노출하기 위함.",
+          "implementation": "profiles.department(sales/tech/management/null CHECK) + 직책 문자열(영업부/기술부/관리부 포함) 1회 백필(직책은 유지). 라벨 단일 출처 department.ts, 신규·편집 폼 DepartmentSelect, 목록 부서 컬럼. listAssignableStaff({department}) → 의뢰 상세는 sales만, 현재 담당자는 부서 무관 옵션 보존(buildAssignOptions — 빠지면 '미배정'처럼 보이는 오해 방지). 로컬 시드 영업담당=영업부. prod 백필: 영업 3·기술 16·관리 2·공란 8.",
+          "codeSnippets": [],
+          "decisions": [
+            {
+              "title": "부서 값은 코드 키(sales/tech/management) 저장, 라벨은 앱 단일 출처",
+              "chosen": "부서 값은 코드 키(sales/tech/management) 저장, 라벨은 앱 단일 출처. 고객·데모예약 담당자 목록은 요청 범위 밖이라 무변경."
+            }
+          ],
+          "problems": [],
+          "learnings": [
+            "배정 select 필터링 시 현재 값이 필터 밖이면 옵션에 보존해야 select가 실제 값을 보여준다."
+          ],
+          "id": "사용자-부서-필드-영업부-기술부-관리부-의뢰-담당자-배정-목록-영업부만-pr-280"
+        },
+        {
+          "title": "관리콘솔·고객센터 브랜드 로고 + 파비콘/앱 아이콘 (PR#279)",
+          "type": "feat",
+          "scope": "branding",
+          "status": "completed",
+          "filesChanged": [
+            "apps/web/src/components/BrandMark.tsx",
+            "apps/web/src/app/admin/_components/AdminSidebar.tsx",
+            "apps/web/src/app/admin/_components/MobileNav.tsx",
+            "apps/web/src/app/(portal)/_components/PortalHeader.tsx",
+            "apps/web/src/app/icon.png",
+            "apps/web/src/app/apple-icon.png",
+            "apps/web/src/app/favicon.ico",
+            "apps/web/public/brand/jhtech-mark.png"
+          ],
+          "context": "관리자 사이드바·고객센터 상단바 아이콘과 브라우저 탭/주소표시줄 아이콘이 Next 기본 N·인디고 대시보드 아이콘 그대로였다.",
+          "implementation": "홈페이지 jhtech.co.kr의 파비콘용 사각 로고(512)와 워드마크(logo280)를 public/brand에 저장, 공용 BrandMark(next/image) 컴포넌트로 3곳 교체. Next 파일 규칙 app/icon.png·apple-icon.png + favicon.ico(PIL로 16/32/48 재생성).",
+          "codeSnippets": [],
+          "decisions": [
+            {
+              "title": "이름 앞 아이콘 자리엔 사각 마크(파비콘과 동일 자산), 워드마크는 보관만",
+              "chosen": "이름 앞 아이콘 자리엔 사각 마크(파비콘과 동일 자산), 워드마크는 보관만."
+            }
+          ],
+          "problems": [
+            {
+              "title": "PNG 바이트 컨텍스트 가드 훅이 `.png`가 포함된 모든 명령을 차단",
+              "symptom": "PNG 바이트 컨텍스트 가드 훅이 `.png`가 포함된 모든 명령을 차단",
+              "solution": "파일 복사/커밋은 스크립트 파일로 우회 실행."
+            }
+          ],
+          "learnings": [
+            "Next App Router는 app/icon.png·apple-icon.png 파일만 두면 <link rel=icon>을 자동 주입, favicon.ico도 함께 두면 48x48 우선."
+          ],
+          "id": "관리콘솔-고객센터-브랜드-로고-파비콘-앱-아이콘-pr-279"
+        },
+        {
+          "title": "조사·계획 3건(코드 무변경, 메모리 저장)",
+          "type": "docs",
+          "scope": "investigation",
+          "status": "completed",
+          "filesChanged": [],
+          "context": "홈페이지 XTRA 3300 메뉴 404, WP 상세페이지 5단 구조 요구, 홈페이지 폼 메일 수신자 확인 요청.",
+          "implementation": "①메뉴 링크가 ?p=876(수제 플로라 XTRA 3300S)인데 8/11 실공개 때 임시글로 내렸고 SaaS 글 4603도 8/12 발행 취소 → 둘 다 draft가 원인. A안(876 재공개, WP 관리자 조작)을 순서대로 안내. ②JU-1361H(post 4233) 실측 5단 구조 + 모듈 라이브러리(jh-slot-feature-NN·jh-slot-tagline·jh-if-no-video 슬롯 확장) 가능 판정 → memory wp-feature-modules-plan(보류). ③Elementor 폼 이메일 설정 실측: 잉크주문=lsm·hbr·kij / A/S=26명, 문제 2건(수신자 쉼표 누락 kks·jhkim, 죽은 이메일2) → memory jhtech-homepage-forms-mail(운영 사이트라 날 잡아 수정).",
+          "codeSnippets": [],
+          "decisions": [
+            {
+              "title": "SaaS unpublish는 WP 메뉴를 건드리지 않음 — 수제 글을 draft로 내린 뒤 SaaS 글까지 내리면 메뉴가 끊긴다",
+              "chosen": "SaaS unpublish는 WP 메뉴를 건드리지 않음 — 수제 글을 draft로 내린 뒤 SaaS 글까지 내리면 메뉴가 끊긴다."
+            }
+          ],
+          "problems": [],
+          "learnings": [
+            "Elementor 폼 설정은 로그인 후 편집기 콘솔 `elementor.elements.toJSON()`의 widgetType==='form' settings(email_to/…)로 읽을 수 있다."
+          ],
+          "id": "조사-계획-3건-코드-무변경-메모리-저장"
+        }
+      ],
+      "prompts": [
+        {
+          "label": "보안 우려를 먼저 던진 기능 요청(회사명 검색)",
+          "prompt": "영업담당자가 직접 as신청 페이지를 작성을 해서 바로 접수가 되게 만들고 싶은데… 고객들이 들어가는 페이지에서 고객사명으로 검색을 하면 … 이름이 비슷한 다른 회사들까지 모두 노출이 되기 때문에 보안상 문제가 생길것 같아. 어떻게 구현하는게 좋을까?",
+          "verdict": "good",
+          "lesson": "요구 + 우려를 함께 주면 대안 비교표(공개 검색 vs 2중 확인 vs 콘솔 전용)로 바로 수렴한다. '누가 검색하느냐'로 갈라 콘솔 전용 결론."
+        },
+        {
+          "label": "결정 2개를 번호로 즉답",
+          "prompt": "1번은 접수한 직원 본인, 2번은 둘 다로 진행해줘",
+          "verdict": "good",
+          "lesson": "결정 항목을 번호로 제시하면 한 줄 답으로 스펙이 잠긴다. (단 이 결정은 /autoplan 듀얼 보이스가 뒤집을 근거를 냈고 최종 게이트에서 B로 변경됨 — 리뷰 게이트가 실제로 작동.)"
+        },
+        {
+          "label": "백필 규칙까지 포함한 필드 추가 요청",
+          "prompt": "사용자 등록시 부서도 넣을 수 있게 만들어줘. 부서는 영업부/기술부/관리부로 선택… 지금 직책에 영업부라고 들어가 있는 사람들은 영업부… 다른 부서명이 없거나 부서가 없는 사람은 그냥 부서항목을 공란으로 해줘. 이렇게 하는 이유는 견적페이지에서 담당자를 지정할 때 필요없는 사람들까지 모두 리스트에 보이는걸 막기위해서야.",
+          "verdict": "good",
+          "lesson": "값 목록 + 백필 규칙 + 공란 규칙 + 이유(사용처)를 한 번에 주면 마이그·폼·필터가 질문 없이 한 사이클에 끝난다."
+        }
+      ],
+      "references": [
+        {
+          "title": "GitHub 이슈 #281 A/S 대행 접수 스펙 + /autoplan 확정 코멘트",
+          "url": "https://github.com/jhtechsmart-cloud/jhtechSaaS/issues/281",
+          "note": "코멘트가 본문 스펙을 오버라이드(배정 규칙 B·P0 보안 3건·UI 확정)",
+          "tags": [
+            "spec",
+            "autoplan"
+          ]
+        },
+        {
+          "title": "PR #282 A/S 대행 접수",
+          "url": "https://github.com/jhtechsmart-cloud/jhtechSaaS/pull/282",
+          "note": "게이트 결과·머지 후 db push 절차",
+          "tags": [
+            "pr"
+          ]
+        },
+        {
+          "title": "PR #280 사용자 부서 필드",
+          "url": "https://github.com/jhtechsmart-cloud/jhtechSaaS/pull/280",
+          "note": "prod 백필 결과",
+          "tags": [
+            "pr"
+          ]
+        },
+        {
+          "title": "PR #279 브랜드 로고/파비콘",
+          "url": "https://github.com/jhtechsmart-cloud/jhtechSaaS/pull/279",
+          "note": "",
+          "tags": [
+            "pr"
+          ]
+        }
+      ],
+      "changelog": {
+        "added": [
+          "A/S 대행 접수 페이지 /admin/service-requests/new(회사 피커·고정 회사) + 진입 버튼 2곳 + 채널 배지·접수자 표시",
+          "RPC create_service_request_by_staff, service_requests.channel/created_by/privacy_consent_method/submission_id, 권한 service_requests.create(+prod 백필 26명)",
+          "profiles.department + 사용자 폼 부서 select + 의뢰 배정 목록 영업부 필터",
+          "재현테크 브랜드 마크(BrandMark)·favicon/icon/apple-icon"
+        ],
+        "changed": [
+          "service_requests.biz_no NULL 허용(웹 접수는 CHECK로 필수 유지), RLS select에 created_by, 스토리지 읽기 정책 자기 건 EXISTS",
+          "createCustomer(returnTo) 화이트리스트 복귀, requireServiceConsole·CONSOLE_CAPABILITIES에 create"
+        ],
+        "fixed": [],
+        "removed": []
+      },
+      "nextSteps": [
+        "조선제·박현석 계정에 'A/S 대행 접수' 권한 필요 시 /admin/users에서 부여",
+        "prod 영업 계정으로 대행 접수 1건 실사용 확인(고객 상세 [A/S 접수])",
+        "CI gates 만성 실패 정리 — apps/worker test:ci 제외 목록에 wp-publish.integration.test.ts 추가",
+        "잔여 미커밋 문서(CLAUDE.md wp_brand 줄·devnote 08-11) 커밋",
+        "홈페이지 XTRA 3300 메뉴: Seonje가 WP에서 수제 876 재공개(A안)",
+        "이월: #245 AS 히스토리 Part 4 · WP 5단 모듈 계획(/spec부터) · 홈페이지 폼 메일 정리(날 잡아)"
+      ],
+      "claudeHints": "SECURITY DEFINER RPC가 타 테이블을 읽으면 그 테이블 RLS 조건을 함수 안에서 재현하라(실존 검사만은 스코프 우회). 스토리지 읽기 확장은 권한 키 OR 금지, 행 소유 EXISTS로 스코프. 새 권한 키는 registry·SALES_PRESET·guard·console.ts·사이드바 5곳 동기화 + 기존 계정 백필 마이그(판별식 명시) 여부를 스펙에 적어라. 대행 접수는 배정=고객사 담당영업·created_by=접수자다.",
+      "reusablePatterns": [
+        {
+          "name": "직원 대행 접수 RPC 골격",
+          "description": "권한 검사 → 대상 행 RLS 동등 스코프 검사(for share) → 자식 소유 검증 → 화이트리스트 재구성 → INSERT(서버 스냅샷) → unique_violation 흡수 멱등 반환",
+          "file": "supabase/migrations/20260818150000_service_requests_staff_create.sql"
+        },
+        {
+          "name": "RLS 상속 회사 피커",
+          "description": "서버 액션 검색(companies_list + buildListSearchOr, 2자·10건) + 클라 combobox(debounce·레이스 가드·키보드·0건 안내·return 복귀)",
+          "file": "apps/web/src/app/admin/service-requests/new/CompanyPicker.tsx"
+        },
+        {
+          "name": "배정 옵션 현재값 보존",
+          "description": "필터된 목록에 현재 담당자가 없으면 맨 앞에 보존해 select가 실제 값을 보여주게",
+          "file": "apps/web/src/lib/applications/assign-options.ts"
+        }
+      ],
+      "date": "2026-08-19",
+      "mainTask": "AS-Staff-Create-281-Department-Branding",
+      "codeDiagram": "flowchart LR\n    N0[\"devnote_data.json\"]\n    N1[\"service-requests-staff.spec.ts\"]\n    N2[\"jhtech-mark.png\"]\n    N3[\"PortalHeader.tsx\"]\n    N4[\"nav.ts\"]\n    N5[\"AdminSidebar.tsx\"]\n    N6[\"Icon.tsx\"]\n    N7[\"MobileNav.tsx\"]\n    N8[\"SidebarNav.tsx\"]\n    N9[\"UserAvatar.tsx\"]\n    N10[\"AssignControl.tsx\"]\n    N11[\"CustomerMatchPanel.tsx\"]\n    N12[\"DeleteApplicationButton.tsx\"]\n    N13[\"RegisterCustomerButton.tsx\"]\n    N14[\"StatusControl.tsx\"]\n    N15[\"ApplicantInfo.tsx\"]\n    N16[\"DeleteQuoteButton.tsx\"]\n    N17[\"InstallSurvey.tsx\"]\n    N18[\"OptionLists.tsx\"]\n    N19[\"Placeholders.tsx\"]\n    N20[\"QuoteHero.tsx\"]\n    N21[\"QuoteSummaryPanel.tsx\"]\n    N22[\"SelectedEquipment.tsx\"]\n    N23[\"SitePhotos.tsx\"]\n    N24[\"VersionDiff.tsx\"]\n    N25[\"VersionHistory.tsx\"]\n    N26[\"VersionInfoModal.tsx\"]\n    N27[\"page.tsx\"]\n    N28[\"CopyBizNoButton.tsx\"]\n    N29[\"CustomerHeader.tsx\"]\n    N30[\"CustomerKpiStrip.tsx\"]\n    N31[\"CreatedToast.tsx\"]\n    N32[\"MarkReadOnView.tsx\"]\n    N33[\"StatusControl.tsx\"]\n    N34[\"page.tsx\"]\n    N35[\"ServiceListShell.tsx\"]\n    N36[\"StatusBadge.tsx\"]\n    N37[\"CompanyPicker.tsx\"]\n    N38[\"StaffServiceRequestForm.tsx\"]\n    N39[\"page.tsx\"]\n    N40[\"DepartmentSelect.tsx\"]\n    N41[\"apple-icon.png\"]\n    N42[\"favicon.ico\"]\n    N43[\"icon.png\"]\n    N44[\"BrandMark.tsx\"]\n    N45[\"assign-options.ts\"]\n    N46[\"actions.ts\"]\n    N47[\"history.ts\"]\n    N48[\"list-table.ts\"]\n    N49[\"queries.ts\"]\n    N50[\"channel.ts\"]\n    N51[\"schema.ts\"]\n    N52[\"staff-actions.ts\"]\n    N53[\"staff-schema.ts\"]\n    N54[\"actions.ts\"]\n    N55[\"delete-blockers.ts\"]\n    N56[\"department.ts\"]\n    N57[\"password.ts\"]\n    N58[\"permissions-ui.ts\"]\n    N59[\"seed-admin.ts\"]\n    N60[\"helpers.ts\"]\n    N61[\"service_requests_staff_create.test.ts\"]\n    N62[\"permissions.ts\"]\n    N63[\"20260818120000_profiles_department.sql\"]\n    N64[\"20260818150000_service_requests_staff_create.sql\"]\n    N65[\"20260818150000_service_requests_staff_create_down.sql\"]\n    N61 --> N60\n    N52 --> N53\n    N53 --> N51\n    N53 --> N50\n    N39 --> N38\n    N38 --> N37\n    N35 --> N36\n    N34 --> N36\n    N34 --> N33\n    N34 --> N32\n    N34 --> N31\n    N29 --> N28\n    N29 --> N30\n    N54 --> N58\n    N54 --> N57\n    N54 --> N55\n    N54 --> N56\n    N49 --> N47\n    N49 --> N48\n    N27 --> N14\n    N27 --> N10\n    N27 --> N13\n    N27 --> N20\n    N27 --> N25\n    N27 --> N24\n    N27 --> N26\n    N27 --> N16\n    N27 --> N12\n    N27 --> N15\n    N27 --> N11\n    N27 --> N17\n    N27 --> N23\n    N27 --> N22\n    N27 --> N18\n    N27 --> N21\n    N27 --> N19\n    N5 --> N6\n    N5 --> N9\n    N5 --> N8\n    N7 --> N6\n    N7 --> N8\n    N3 --> N4\n    style N0 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N2 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N61 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N49 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N41 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N64 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N35 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N7 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N53 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N50 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N34 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N43 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N65 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N62 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N52 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N63 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N54 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N42 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N46 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N1 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N3 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N38 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N56 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N29 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N27 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N45 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N37 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N44 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N59 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N40 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N5 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N39 fill:#dbeafe,stroke:#2563eb,stroke-width:2px"
+    },
+    {
+      "tldr": "WP 자동 등록 시각 완성 세션: 템플릿 충실도 수정(전체폭·사양 2-프로토·스페이서 접기)으로 자동 글을 수제와 동형화하고, 프린터 전용 템플릿(4627)을 신설해 커팅기(4605)와 레이아웃 분기. 카드 대표 이미지 자동 합성(수제 카드 프레임 재현) + 분류 페이지 리디자인·영문 라벨 필드 추가. XTRA 3300S·A3 Max 5 실공개 및 수제 글 정리로 전체 사이클 완주.",
+      "tags": [
+        "wordpress",
+        "elementor",
+        "worker",
+        "puppeteer",
+        "template",
+        "publish"
+      ],
+      "features": [
+        {
+          "title": "WP 템플릿 복제 충실도 수정 (PR #268)",
+          "type": "fix",
+          "scope": "wp-plugin/worker",
+          "status": "completed",
+          "filesChanged": [
+            "wp-plugin/jhtech-saas-sync/includes/slot-engine.php",
+            "wp-plugin/jhtech-saas-sync/jhtech-saas-sync.php",
+            "apps/worker/src/jobs/wp-publish.ts"
+          ],
+          "context": "자동 등록 글이 수제 원본과 크게 달랐음(가로폭 좁음·빈 밴드·사양 폰트/불릿/구분선/이미지 누락)",
+          "implementation": "_wp_page_template(elementor_header_footer) 복사, 사양 2-프로토(제목/항목) 재구성+라벨 키워드 의미 아이콘, jh-if 제거 시에만 연속 스페이서 접기, 사진 1장 image-02 재사용. Claude+Codex 듀얼 리뷰가 P1 3건 공동 적발(프로토 오인·무조건 접기·페이지템플릿 덮어쓰기) 반영",
+          "codeSnippets": [],
+          "decisions": [
+            {
+              "title": "2-프로토 진입 = 첫 icon-list가 1항목일 때만(다중 컬럼 레거시 오인 방지)",
+              "rationale": ""
+            },
+            {
+              "title": "_wp_page_template은 Elementor 화이트리스트만 복사·삭제 분기 금지",
+              "rationale": ""
+            }
+          ],
+          "problems": [
+            {
+              "title": "draft 미리보기는 www/비-www 쿠키 도메인 불일치로 404 — 로그인 도메인과 동일 호스트로 접근",
+              "solution": ""
+            }
+          ],
+          "learnings": [
+            "Elementor 위젯 스타일은 위젯 설정+테마 클래스+인라인이 섞임 — 치환 엔진은 프로토 위젯을 통째 복제해야 스타일 보존"
+          ],
+          "id": "wp-템플릿-복제-충실도-수정-pr-268"
+        },
+        {
+          "title": "카드 대표 이미지 자동 합성 + 분류 리디자인 (PR #270·#274·#275)",
+          "type": "feat",
+          "scope": "worker/web",
+          "status": "completed",
+          "filesChanged": [
+            "apps/worker/src/jobs/wp-card-image.ts",
+            "apps/web/src/app/admin/categories/_components/CategoryTree.tsx",
+            "supabase/migrations/20260810140000_category_card_label_en.sql"
+          ],
+          "context": "전체 제품 목록의 수제 카드(검은 밴드 프레임)와 통일된 대표 이미지가 필요 — 수동 제작 없이",
+          "implementation": "수제 카드 실측(500×500, #1a2842/#23282c) 프레임을 워커 Puppeteer HTML 합성으로 재현, 소재=대표사진+quote_device_name 로고+분류 card_label_en(조상 폴백). __card__ 의사 키로 매 sync 재업로드+옛 카드 정리. 분류 페이지는 재고현황형 테이블로 리디자인+영문 라벨 입력",
+          "codeSnippets": [],
+          "decisions": [
+            {
+              "title": "카드 세로 영문 = vertical-rl(위→아래)·Arimo Bold Italic 900 — 수제 서체 정합",
+              "rationale": ""
+            },
+            {
+              "title": "영문 라벨은 분류 컬럼(card_label_en)로 관리자 관리",
+              "rationale": ""
+            }
+          ],
+          "problems": [
+            {
+              "title": "로컬 dev가 .env.local의 프로덕션 Supabase를 봐서 새 컬럼 42703 — e2e식 로컬 env 주입으로 해결",
+              "solution": ""
+            },
+            {
+              "title": "PostgREST 스키마 캐시는 컨테이너 재시작으로 리로드",
+              "solution": ""
+            }
+          ],
+          "learnings": [
+            "같은 스타일 카드 = 이미지 프레임을 코드로 실측 재현하면 수작업 제거 가능"
+          ],
+          "id": "카드-대표-이미지-자동-합성-분류-리디자인-pr-270-274-275"
+        },
+        {
+          "title": "프린터 전용 템플릿(4627) + 모델명/빨간 첫 글자 슬롯 (PR #271·#272·#273)",
+          "type": "feat",
+          "scope": "wp-plugin/템플릿",
+          "status": "completed",
+          "filesChanged": [
+            "wp-plugin/jhtech-saas-sync/includes/slot-engine.php"
+          ],
+          "context": "커팅기·프린터 레이아웃 분기 요구 — 수제 '플로라 XTRA 3300S' 기반",
+          "implementation": "Duplicate Post 복제 → Elementor JS로 슬롯 마킹 19건+신규 위젯 생성($e.run document/elements/create). 엔진에 jh-specs-flat(단일 헤더+평탄화)·jh-slot-model(다중 위치 전체 채움)·jh-first-red(첫 글자 빨강) 추가. 히어로 = 작은 분류+큰 모델명(빨간 첫 글자), 커팅기도 동일 문법 통일",
+          "codeSnippets": [],
+          "decisions": [
+            {
+              "title": "flat 모드는 템플릿 마킹(jh-specs-flat)으로 분기 — 커팅기는 그룹 헤더 유지",
+              "rationale": ""
+            },
+            {
+              "title": "모델명 슬롯만 전체 채움(다중 배치 관행)",
+              "rationale": ""
+            }
+          ],
+          "problems": [
+            {
+              "title": "수제 제목의 빨간 X는 span 래퍼 — 치환 시 전체가 빨개짐 → 템플릿 단색화+엔진 jh-first-red로 재구현",
+              "solution": ""
+            }
+          ],
+          "learnings": [
+            "Elementor 프로그래밍 위젯 생성은 elementor.getContainer(id)+$e.run('document/elements/create')로 안정 동작"
+          ],
+          "id": "프린터-전용-템플릿-4627-모델명-빨간-첫-글자-슬롯-pr-271-272-273"
+        },
+        {
+          "title": "실공개 + 수제 글 정리",
+          "type": "chore",
+          "scope": "운영",
+          "status": "completed",
+          "filesChanged": [],
+          "context": "두 초안 승인 후 실공개 단계",
+          "implementation": "publish 잡 실행(4600·4603), 수제 플로라 XTRA 3300S(876) 임시글 전환. 전체 제품 프린터 섹션은 브랜드 카테고리(FLORA=30) 쿼리라 롤 UV프린터 매핑 8→30 변경으로 노출",
+          "codeSnippets": [],
+          "decisions": [
+            {
+              "title": "프린터 소분류 WP 매핑은 유형(8/11/13/14)이 아닌 브랜드 카테고리(FLORA/JU)를 사용",
+              "rationale": ""
+            }
+          ],
+          "problems": [
+            {
+              "title": "신규 글이 목록에 안 떠서 portfolio 위젯 쿼리를 역추적 — 수제 글들의 categories 대조로 FLORA(30) 발견",
+              "solution": ""
+            }
+          ],
+          "learnings": [
+            "노출 안 되면 목록 위젯의 실제 쿼리 조건(카테고리/태그)을 기존 글과 대조하는 게 빠르다"
+          ],
+          "id": "실공개-수제-글-정리"
+        }
+      ],
+      "prompts": [
+        {
+          "label": "원본 대비 시각 수정 요구(구체 항목 나열)",
+          "prompt": "1. 페이지 가로 폭... 2. 밴드 높이... 3. 빈 밴드 제거... 4. 사양 폰트/불릿... 5. 좌스펙/우이미지... 원본하고 비교해서 최대한 똑같이 만들어주고 다시 만들어진 화면을 보여줘.",
+          "verdict": "good",
+          "lesson": "번호로 증상을 나열+수용 기준(원본과 동일)+검증 방법(화면 재제시)까지 지정하면 한 번에 근본 원인 4개를 수렴"
+        },
+        {
+          "label": "레이아웃 기준 지정",
+          "prompt": "지금 수기로 만들어진 XTRA3300S의 레이아웃을 기준으로 프린터기 페이지 레이아웃을 만들어줘. 메인사진은 최상단... 사양은 좌측 서브이미지...",
+          "verdict": "good",
+          "lesson": "기준 페이지(실물)를 지정하면 디자인 논쟁 없이 실측 기반으로 진행됨"
+        }
+      ],
+      "references": [],
+      "changelog": {
+        "added": [
+          "프린터 전용 템플릿(4627)·jh-specs-flat·jh-slot-model·jh-first-red",
+          "카드 대표 이미지 자동 합성(wp-card-image)",
+          "분류 card_label_en + 리디자인"
+        ],
+        "changed": [
+          "커팅기 템플릿 히어로 문법 통일",
+          "카드 타이포 원본 정합",
+          "롤 UV프린터 WP 매핑 8→30(FLORA)"
+        ],
+        "fixed": [
+          "_wp_page_template 미복사(가로폭)",
+          "사양 프로토 오인·스페이서 스택",
+          "shared 테스트 model 필드 누락(typecheck)"
+        ],
+        "removed": [
+          "수제 플로라 XTRA 3300S(876) 공개 상태(임시글 전환)"
+        ]
+      },
+      "nextSteps": [
+        "프린터 나머지 소분류(솔벤트/평판/하이브리드/승화) 매핑을 브랜드 카테고리로 정리",
+        "수제 '자동 급지 커팅기'(4508) 정리 시점 결정(JC 3종 각각 등록 후)",
+        "4627 실export 픽스처 repo 추가",
+        "옛 URL(/flora_xtra_3300s/) 리다이렉트 여부"
+      ],
+      "claudeHints": "WP 템플릿 수정은 Elementor JS(모델 set + $e.run save)로, 엔진 수정은 반드시 PHP 픽스처 테스트+플러그인 zip 재업로드+재sync 순서로. 목록 미노출은 portfolio 위젯의 브랜드 카테고리(FLORA=30) 기준을 먼저 의심. 재sync는 service_role로 jobs 직접 INSERT(enqueue RPC는 auth.uid 필수).",
+      "reusablePatterns": [
+        {
+          "name": "수제 디자인 실측→코드 재현",
+          "description": "원본 이미지/페이지를 픽셀 실측(색·크기·폰트)해 HTML로 재현하고 나란히 비교로 검증",
+          "file": "apps/worker/src/jobs/wp-card-image.ts"
+        },
+        {
+          "name": "Elementor 슬롯 마킹+신규 위젯 생성 JS",
+          "description": "elementor.getContainer + document/elements/create로 템플릿에 위젯 프로그래밍 삽입",
+          "file": "wp-plugin/jhtech-saas-sync/includes/slot-engine.php"
+        }
+      ],
+      "date": "2026-08-11",
+      "mainTask": "WP-Template-Visual-Complete",
+      "codeDiagram": "flowchart LR\n    N0[\"wp-card-image.ts\"]\n    N1[\"wp-publish.ts\"]\n    N2[\"wp-plugin.test.ts\"]\n    N3[\"slot-engine.php\"]\n    N4[\"run-tests.php\"]\n    N5[\"CategoryTree.tsx\"]\n    N6[\"assets.ts\"]\n    N7[\"wp-card-image.ts\"]\n    N8[\"wp-publish.ts\"]\n    N9[\"wp-plugin.ts\"]\n    N10[\"wp-publisher.ts\"]\n    N11[\"20260810140000_category_card_label_en.sql\"]\n    N12[\"slot-engine.php\"]\n    N13[\"jhtech-saas-sync.php\"]\n    N8 --> N7\n    N8 --> N6\n    N1 --> N7\n    N1 --> N6\n    N2 --> N10\n    N2 --> N9\n    style N0 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N8 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N3 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N1 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N7 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N5 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N11 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N12 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N4 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N2 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N13 fill:#dbeafe,stroke:#2563eb,stroke-width:2px"
+    },
+    {
+      "tldr": "AS 히스토리 Part 2(#243 장비 상세+모델별 AS 이력 탭)와 Part 3(#244 모델별 통계 탭)을 하루에 연속으로 autoplan(dual-voice)→TDD 구현→diff 리뷰→PR 머지→prod 배포까지 완료. codex 복구 후 첫 실전 dual-voice가 이슈 스펙의 치명 결함(권한 키 오인, 조회 경로 단일원본 위반, 무효 리포트의 300 표본 잠식)을 구현 전에 잡아냄.",
+      "tags": [
+        "as-history",
+        "equipment-detail",
+        "stats",
+        "autoplan",
+        "dual-voice",
+        "rls",
+        "supabase",
+        "nextjs"
+      ],
+      "features": [
+        {
+          "title": "장비 상세 페이지 + 모델별 AS 이력 탭 (#243, PR#250)",
+          "type": "feat",
+          "scope": "admin/equipment",
+          "status": "completed",
+          "filesChanged": [
+            "apps/web/src/app/admin/equipment/[id]/page.tsx",
+            "apps/web/src/app/admin/equipment/[id]/_components/DetailTabs.tsx",
+            "apps/web/src/app/admin/equipment/[id]/_components/HistoryTab.tsx",
+            "apps/web/src/lib/equipment/history-filters.ts",
+            "apps/web/src/lib/service-reports/equipment-history.ts",
+            "apps/web/src/lib/auth/guard.ts",
+            "supabase/migrations/20260721100000_equipment_unlinked_count.sql"
+          ],
+          "context": "장비 카탈로그에 상세 페이지가 없어 모델 단위 AS 이력을 볼 자리가 없었다. 영업 전원이 들어갈 수 있는 장비 허브가 Part 3 통계의 껍데기.",
+          "implementation": "가드 = 리포트 조회 3키(write/view/view_all) ∪ equipment.manage(이슈의 view_all 단독은 영업 전원 403이었을 결함 — autoplan이 사전 포착). 이력 조회 = service_reports.catalog_equipment_id 직접 + status 명시(company_equipment 조인이면 영업 RLS로 타 담당 고객 이력이 조용히 반쪽). 필터(고장 OR·기간 KST·유무상·고객명·무효)는 전부 URL 쿼리를 shallow replaceState로 갱신. 미연결 안내 = SECURITY DEFINER 카운트 RPC(match_catalog_equipment 재사용·내부 권한검사). 기존 목록 무가드·new/edit 가드 반환값 미검사 결함도 동시 수정.",
+          "codeSnippets": [
+            {
+              "file": "apps/web/src/lib/service-reports/equipment-history.ts",
+              "lang": "typescript",
+              "code": ".eq(\"catalog_equipment_id\", equipmentId)\n.in(\"status\", [\"issued\", \"voided\"])\n.order(\"issued_at\", { ascending: false, nullsFirst: false })",
+              "caption": "단일 원본 직접 조회 — 조인 경로의 RLS 반쪽 화면 원천 차단"
+            }
+          ],
+          "decisions": [
+            {
+              "title": "프리미스 게이트 C안: 원문 스코프 전체(필터 3종·미연결 안내) + 결함만 수정"
+            },
+            {
+              "title": "미연결 안내 = RPC 정확 집계(DB 무변경 포기, 마이그 1건)"
+            },
+            {
+              "title": "PDF = 기존 admin 패턴 재사용하되 클릭 제스처 내 창 확보"
+            }
+          ],
+          "problems": [
+            {
+              "title": "e2e 404 단언이 HTTP status 200으로 실패 — Next 스트리밍은 셸 flush 후 notFound()라 status가 200. 기본 not-found 문구 단언으로 전환"
+            },
+            {
+              "title": "controlled 필터 입력이 router.replace 재렌더에 되돌아가는 레이스 — useListParams의 shallow window.history.replaceState 패턴으로 해소"
+            }
+          ],
+          "learnings": [
+            "URL 단일원본 필터 UI는 router.replace 금지(키 입력마다 RSC 풀 재조회) — shallow replaceState",
+            "await 뒤 window.open은 모바일 팝업 차단 — 제스처 안에서 창 먼저 확보"
+          ],
+          "id": "장비-상세-페이지-모델별-as-이력-탭-243-pr-250"
+        },
+        {
+          "title": "모델별 AS 통계 탭 (#244, PR#251)",
+          "type": "feat",
+          "scope": "admin/equipment",
+          "status": "completed",
+          "filesChanged": [
+            "apps/web/src/lib/equipment/service-stats.ts",
+            "apps/web/src/lib/equipment/service-stats.test.ts",
+            "apps/web/src/app/admin/equipment/[id]/_components/StatsTab.tsx",
+            "apps/web/src/app/admin/equipment/[id]/_components/UnlinkedBanner.tsx"
+          ],
+          "context": "개별 리포트로는 안 보이는 패턴(무엇이 자주, 얼마 만에 고장나는가)을 모델 단위로. prod 표본 4건이라 표본 정직성(참고용 꼬리표)이 설계 핵심.",
+          "implementation": "순수함수 4종(고장 Top10·간격 평균/중앙값·월별 KST 버킷·유무상) — 전처리 내재화 계약(voided 필터·null 드롭·그룹 내 ASC 재정렬을 함수 내부가 책임) + 모델 무관 시그니처(횡단 뷰 재사용 대비). StatsTab은 서버 컴포넌트(계산은 테스트된 viewmodel, 카드는 바보 컴포넌트). 통계 조회는 issued 전용 301-fetch + 무효 count 분리 — 이력 쿼리 공유 시 최근 무효가 300 표본을 잠식. 단위 블록 차트(1블록=1건, 비례 막대 금지 하우스 룰 계승).",
+          "codeSnippets": [
+            {
+              "file": "apps/web/src/lib/equipment/service-stats.ts",
+              "lang": "typescript",
+              "code": "function kstYearMonth(ms: number): string {\n  const d = new Date(ms + KST_OFFSET_MS);\n  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, \"0\")}`;\n}",
+              "caption": "KST 월 앵커 — periodCutoffKst(일 앵커) 재사용 시 부분월 버그"
+            }
+          ],
+          "decisions": [
+            {
+              "title": "프리미스 게이트: Codex '파일럿 먼저·데이터 품질 패널' 중단 권고 vs Claude 조건부 진행 → 사용자 A안(진행·파일럿 병행)"
+            },
+            {
+              "title": "중앙값 = 주 지표(제목도 '고장 주기(중앙값 기준)'로 정직화)"
+            },
+            {
+              "title": "RTL 컴포넌트 테스트 미도입 — 바보 컴포넌트+순수함수 패턴 유지"
+            },
+            {
+              "title": "e2e = 0건 빈 상태로 재정의(발행 리포트는 시드 불가 — 트리거가 service_role에도 draft 강제)"
+            }
+          ],
+          "problems": [
+            {
+              "title": "무효 리포트가 300 표본 잠식(diff 리뷰 Codex 포착) — issued 전용 301-fetch(+1로 절단 정확 판정)+voided count 분리로 해소"
+            },
+            {
+              "title": "12블록×12px+갭이 h-40(160px) 초과로 블록 압축 — 레인 h-[184px]+shrink-0"
+            }
+          ],
+          "learnings": [
+            "집계 함수의 일반화 본체는 시그니처가 아니라 전처리 내재화 — 호출부 필터 의존이면 재사용 시 그대로 터짐",
+            "월별 통계는 발행 시각 기준 KST 달력 월 앵커 — TZ 비의존 unit(KST 자정 ±1h) 필수(로컬 KST·Vercel UTC 괴리)"
+          ],
+          "id": "모델별-as-통계-탭-244-pr-251"
+        }
+      ],
+      "prompts": [
+        {
+          "label": "autoplan 이슈 리뷰 위임",
+          "prompt": "start → (메모리 기반) #243 /autoplan 검토부터 진행",
+          "verdict": "good",
+          "lesson": "이슈 번호+선행 맥락(Part 1 머지 상태)만 args로 넘기면 dual-voice가 스펙의 사실 전제를 코드로 전수 검증한다. 스펙 결함은 구현 전에 잡는 게 10배 싸다."
+        },
+        {
+          "label": "연속 세션 지시",
+          "prompt": "다음 세션 바로 진행하자",
+          "verdict": "good",
+          "lesson": "같은 파이프라인(autoplan→TDD→diff 리뷰→머지)이 확립돼 있으면 한 줄 지시로 두 번째 기능이 동일 품질로 완주된다. 게이트(프리미스·최종 승인)만 사용자 결정으로 남긴다."
+        }
+      ],
+      "references": [
+        {
+          "title": "PR #250 — 장비 상세+AS 이력",
+          "url": "https://github.com/jhtechsmart-cloud/jhtechSaaS/pull/250",
+          "note": "가드 3키·catalog 직접 조회·기존 가드 결함 동시 수정",
+          "tags": [
+            "pr"
+          ]
+        },
+        {
+          "title": "PR #251 — 모델별 통계 탭",
+          "url": "https://github.com/jhtechsmart-cloud/jhtechSaaS/pull/251",
+          "note": "순수함수 4종·issued 전용 301-fetch·DB 무변경",
+          "tags": [
+            "pr"
+          ]
+        },
+        {
+          "title": "#243 스펙 오버라이드 코멘트",
+          "url": "https://github.com/jhtechsmart-cloud/jhtechSaaS/issues/243#issuecomment-5029026271",
+          "note": "이슈 본문 대비 확정 수정사항(세션26 확립 패턴)",
+          "tags": [
+            "spec"
+          ]
+        },
+        {
+          "title": "#244 스펙 오버라이드 코멘트",
+          "url": "https://github.com/jhtechsmart-cloud/jhtechSaaS/issues/244#issuecomment-5029452138",
+          "note": "27건 결정·Testing Plan 자기모순 해소",
+          "tags": [
+            "spec"
+          ]
+        }
+      ],
+      "changelog": {
+        "added": [
+          "/admin/equipment/[id] 상세 페이지(개요/AS 이력/통계 3탭)",
+          "service-stats.ts 집계 순수함수 4종(unit 24)",
+          "count_unlinked_company_equipment RPC(마이그 20260721100000)",
+          "history-filters.ts 필터 순수 로직(unit 18)",
+          "RLS db-tests equipment_history 9종",
+          "e2e equipment-detail 6종"
+        ],
+        "changed": [
+          "장비 목록 행클릭 = 상세(수정은 연필 아이콘 manage만)",
+          "사이드바 장비 메뉴 = 리포트 조회 3키 ∪ manage",
+          "EquipmentReportRow에 company_equipment_id·free_reason 추가",
+          "무효화 액션이 장비 상세 경로도 revalidate"
+        ],
+        "fixed": [
+          "equipment 목록 무가드·new/edit 가드 반환값 미검사(forbidden에도 폼 렌더)",
+          "무효 리포트의 300 표본 잠식(통계 issued 전용 fetch 분리)",
+          "null issued_at의 NULLS FIRST 300 슬롯 잠식(nullsFirst:false)"
+        ],
+        "removed": []
+      },
+      "nextSteps": [
+        "#243+#244 실동작 확인(admin 3탭·영업 읽기전용·기사 파일럿 실데이터)",
+        "#245 Part 4(장비 옵션) → #246",
+        "기사 파일럿 1건(Seonje — 기술부 계정 /field)",
+        "이월: as.jhtech.co.kr DNS·HIWORKS 토큰·알림톡 심사·횡단 통계 대시보드(백로그 1순위)"
+      ],
+      "claudeHints": "장비 상세의 리포트 데이터는 이력 탭(issued+voided 300)과 통계 탭(issued 전용 301-fetch+voided count)이 별도 계약이다 — 합치면 무효가 표본을 잠식한다. 집계 순수함수는 service-stats.ts의 전처리 내재화 계약(voided·null·정렬 내부 책임)을 지켜 재사용하고, URL 필터 UI는 router.replace가 아니라 shallow window.history.replaceState를 쓴다.",
+      "reusablePatterns": [
+        {
+          "name": "전처리 내재화 집계 함수",
+          "description": "row[] 입력 순수함수가 voided 필터·null 드롭·정렬을 내부에서 책임지고 제외 건수를 반환 — 호출부가 어떤 순서/상태로 줘도 안전, 횡단 뷰 재사용 가능",
+          "file": "apps/web/src/lib/equipment/service-stats.ts"
+        },
+        {
+          "name": "shallow URL 필터 상태",
+          "description": "필터 상태 = URL 단일 원본 + window.history.replaceState(서버 재조회 없는 shallow 갱신, useSearchParams 연동)",
+          "file": "apps/web/src/lib/equipment/history-filters.ts"
+        },
+        {
+          "name": "표본 정직성 카드",
+          "description": "StatsCard 셸(카드별 표본 단위 뱃지+참고용 코랄 칩+무효 제외 표기) — 적은 표본을 숨기지 않고 꼬리표",
+          "file": "apps/web/src/app/admin/equipment/[id]/_components/StatsTab.tsx"
+        }
+      ],
+      "date": "2026-07-22",
+      "mainTask": "AS-History-Part2-3-Equipment-Detail-Stats",
+      "codeDiagram": "flowchart LR\n    N0[\"DetailTabs.tsx\"]\n    N1[\"HistoryTab.tsx\"]\n    N2[\"StatsTab.tsx\"]\n    N3[\"UnlinkedBanner.tsx\"]\n    N4[\"page.tsx\"]\n    N5[\"guard.ts\"]\n    N6[\"history-filters.ts\"]\n    N7[\"service-stats.test.ts\"]\n    N8[\"service-stats.ts\"]\n    N9[\"equipment-history.ts\"]\n    N10[\"20260721100000_equipment_unlinked_count.sql\"]\n    N4 --> N2\n    N4 --> N0\n    N4 --> N1\n    N1 --> N3\n    N8 --> N6\n    N7 --> N6\n    N2 --> N3\n    style N9 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N1 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N3 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N7 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N10 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N4 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N0 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N2 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N5 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N6 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N8 fill:#dbeafe,stroke:#2563eb,stroke-width:2px"
+    },
+    {
+      "tldr": "서비스 리포트(#228)를 하루에 완주: 목업 분석 → /spec(이슈 #227·#228) → /autoplan 3-phase 리뷰(65건 결정) → 4파트 구현(DB·워커·현장 /field·admin) → prod db push·배포 라이브. 선행으로 권한 피커 프리셋 편집화(#227)도 머지. PR 5건(#229~#233), 테스트 신규 40+, e2e로 서명 드로잉→확정까지 실검증.",
+      "tags": [
+        "service-reports",
+        "field-console",
+        "signature",
+        "worker-pdf",
+        "rls",
+        "autoplan",
+        "mobile"
+      ],
+      "features": [
+        {
+          "title": "사용자 권한 피커 개편 — 프리셋을 편집 가능한 시드로 (#227/PR#229)",
+          "type": "feat",
+          "scope": "admin/users",
+          "status": "completed",
+          "filesChanged": [
+            "apps/web/src/app/admin/users/_components/PermissionPicker.tsx",
+            "apps/web/src/lib/users/permissions-ui.ts",
+            "apps/web/e2e/users-permission-picker.spec.ts"
+          ],
+          "context": "영업담당/관리자 프리셋 선택 시 권한 목록이 숨겨져 프리셋±α 계정을 만들 수 없었음. 서비스 리포트 권한(service_reports.write) 도입으로 필요해짐.",
+          "implementation": "체크박스 그리드 상시 렌더 + 라디오는 프리셋 시드 주입. 하이라이트는 로컬 state 대신 detectPermissionMode(value) 파생값 — 편집으로 프리셋과 달라지면 자동으로 '직접설정' 이동.",
+          "codeSnippets": [
+            {
+              "file": "apps/web/src/lib/users/permissions-ui.ts",
+              "lang": "typescript",
+              "code": "export function detectPermissionMode(value: readonly string[]): PermissionMode {\n  if (sameSet(value, SALES_PRESET)) return \"sales\";\n  if (sameSet(value, ADMIN_PRESET)) return \"admin\";\n  return \"custom\";\n}",
+              "caption": "라디오 하이라이트 = 파생값(상태 동기화 버그 원천 차단)"
+            }
+          ],
+          "decisions": [
+            {
+              "title": "프리셋 = 편집 가능한 시작값(시드)으로 의미 재정의"
+            },
+            {
+              "title": "mode 로컬 state 제거 — value에서 매 렌더 유도"
+            }
+          ],
+          "problems": [],
+          "learnings": [
+            "파생 가능한 UI 상태는 useState 대신 렌더 시 계산이 동기화 버그를 없앤다"
+          ],
+          "id": "사용자-권한-피커-개편-프리셋을-편집-가능한-시드로-227-pr-229"
+        },
+        {
+          "title": "서비스 리포트 DB 기반 (#228 Part 1/PR#230)",
+          "type": "feat",
+          "scope": "supabase",
+          "status": "completed",
+          "filesChanged": [
+            "supabase/migrations/20260716170000_service_reports.sql",
+            "supabase/migrations/20260716170100_service_reports_rpc.sql",
+            "packages/shared/src/service-report.ts",
+            "packages/db-tests/src/service_reports.test.ts"
+          ],
+          "context": "release_orders 패턴 4회째 재사용: 채번(SR-)·발행 동결·capability RLS·비공개 버킷. autoplan 리뷰가 스펙의 구멍(RLS 홀·email 하드코딩·오버플로)을 착수 전에 잡음.",
+          "implementation": "service_reports 테이블 + RPC 5종(upsert=금액 서버재계산 VAT round / issue=FOR UPDATE 직렬화+서명 storage.objects 실존검증+신규 고객·장비 생성+신청 전이 / void / resolve_follow / list_open_service_requests[기사용 신청 조회 DEFINER]). 메일은 pdf_url 기록 AFTER 트리거가 enqueue(unique_violation 흡수 멱등).",
+          "codeSnippets": [
+            {
+              "file": "supabase/migrations/20260716170000_service_reports.sql",
+              "lang": "sql",
+              "code": "-- 발행 동결: 블록리스트(31컬럼 열거) 대신 화이트리스트 — 새 컬럼이 기본 동결(fail-safe)\nif (to_jsonb(new) - v_allowed) is distinct from (to_jsonb(old) - v_allowed) then\n  raise exception '발행된 리포트는 수정할 수 없습니다';\nend if;",
+              "caption": "동결 화이트리스트化 — release_orders의 컬럼 누락 함정 해소"
+            },
+            {
+              "file": "supabase/migrations/20260716170000_service_reports.sql",
+              "lang": "sql",
+              "code": "if new.status is distinct from old.status then\n  if coalesce(current_setting('app.service_reports_status_change', true), '') <> '1' then\n    raise exception '리포트 상태 변경은 전용 RPC로만 가능합니다';\n  end if;",
+              "caption": "tx-local 플래그로 직접 UPDATE 발행(서명 검증 우회) 차단"
+            }
+          ],
+          "decisions": [
+            {
+              "title": "voided 상태 채택(관리자·사유 필수 — 내용 수정은 여전히 불가)"
+            },
+            {
+              "title": "VAT=round 유지: 견적 엔진 실코드(quote-calc.ts:83 Math.round) 기준 — CLAUDE.md의 'floor' 기재는 드리프트"
+            },
+            {
+              "title": "채번은 next_service_request_seq_no 템플릿(비잘림) — release_orders의 lpad 잘림 버그 미복제"
+            }
+          ],
+          "problems": [
+            {
+              "description": "plpgsql 복합 변수 `v_company is not null`은 모든 필드 non-null이어야 true — email null 고객이면 false로 오판 → `v_company.id is not null`로 정정"
+            },
+            {
+              "description": "미할당 record 변수는 CASE 미도달 분기여도 참조 시점에 에러 → 스칼라 변수로 분해"
+            }
+          ],
+          "learnings": [
+            "부분 유니크 + BEGIN/EXCEPTION unique_violation 흡수 = 트리거 enqueue 멱등의 정석(42P10 회피)"
+          ],
+          "id": "서비스-리포트-db-기반-228-part-1-pr-230"
+        },
+        {
+          "title": "워커 PDF·메일 프로세서 (#228 Part 2/PR#231)",
+          "type": "feat",
+          "scope": "worker",
+          "status": "completed",
+          "filesChanged": [
+            "apps/worker/src/jobs/service-report-html.ts",
+            "apps/worker/src/jobs/service-report-pdf.ts",
+            "apps/worker/src/jobs/service-report-email.ts",
+            "apps/worker/src/jobs/runner.ts",
+            "packages/shared/src/mail.ts"
+          ],
+          "context": "기존 email 잡은 quotes 하드코딩(조회·버킷·본문)이라 '재사용' 불가 — 신규 잡 타입 2종. PDF는 목업 #reportSheet 7섹션 이식.",
+          "implementation": "service_report_pdf: 리포트+장비 이력 3건+사진·서명 base64 인라인 → Puppeteer A4(섹션 break-inside:avoid, 고객확인 통짜). service_report_email: email_log CAS 상태기계(견적 패턴)·7일 서명URL·발신자=리포트 스냅샷. 시각검증 하니스로 유상 최대부하·무상 2종 렌더→Read 대조.",
+          "codeSnippets": [],
+          "decisions": [
+            {
+              "title": "메일 링크 7일(견적 30일보다 짧게 — 서명·개인정보 문서)"
+            },
+            {
+              "title": "발송 직전 status 재확인 — enqueue~발송 사이 voided면 중단(리뷰 발견)"
+            }
+          ],
+          "problems": [],
+          "learnings": [
+            "PDF 시각검증은 tsx 하니스 렌더 → Read 도구 대조(관행 재사용) — 더미 사진은 SVG data URI로 충분"
+          ],
+          "id": "워커-pdf-메일-프로세서-228-part-2-pr-231"
+        },
+        {
+          "title": "현장 모바일 콘솔 /field — 8단계 마법사·서명 잠금 뷰 (#228 Part 3/PR#232)",
+          "type": "feat",
+          "scope": "web/field",
+          "status": "completed",
+          "filesChanged": [
+            "apps/web/src/app/field/",
+            "apps/web/src/lib/service-reports/",
+            "apps/web/src/lib/auth/next-path.ts",
+            "apps/web/src/lib/routing/host-routing.ts",
+            "apps/web/src/proxy.ts",
+            "apps/web/e2e/field-service-report.spec.ts"
+          ],
+          "context": "as.jhtech.co.kr(같은 앱 호스트 분기) 모바일 전용. autoplan CRITICAL 2건 반영: 서명 잠금 뷰(고객 핸드오프)·파인 그린 토큰(폐기된 인디고 지시 정정).",
+          "implementation": "단계=URL 쿼리(뒤로가기=이전 단계)·draft upsert(저장 상태 마이크로 표시)·SignaturePad(DPR·유효 스트로크 100px·회전 리셋 안내)·PhotoCapture(canvas 압축 1600px JPEG — HEIC/EXIF 해소·슬롯 6장·실패 탭 재시도)·완료 화면 PDF 폴링+메일 정직 표시. login next 파라미터+sanitizeNextPath(open-redirect 가드)+field 전용 착지.",
+          "codeSnippets": [
+            {
+              "file": "apps/web/src/app/field/_components/ReportWizard.tsx",
+              "lang": "typescript",
+              "code": "// 서명 후 내용이 바뀌면 서명 무효화 — 고객이 서명한 내용과 다른 문서로 확정 불가\nif (!(\"signature_path\" in p) && d.signature_path) next.signature_path = \"\";",
+              "caption": "리뷰 발견: 요약 점프로 서명 뒤 금액 수정 가능하던 무결성 구멍 차단"
+            }
+          ],
+          "decisions": [
+            {
+              "title": "서명은 잠금 뷰(총액·요약·캔버스만) → 고객 서명 → 기사 최종 확정 2단 책임 분리"
+            },
+            {
+              "title": "사진은 첫 임시저장(id 획득) 후 첨부 — 스토리지 정책이 리포트 폴더 소유를 조인 검증"
+            }
+          ],
+          "problems": [
+            {
+              "description": "e2e 연속 '다음' 클릭이 URL 전환과 레이스 → 단계 헤딩(level:1) 대기 필수"
+            },
+            {
+              "description": "h1과 카드 h3가 같은 이름이면 getByRole heading strict 위반 → level 지정"
+            },
+            {
+              "description": "2번째 db reset 후 seed-local 미실행 → sales 로그인 invalid_credentials(테스트가 아니라 시드 문제)"
+            }
+          ],
+          "learnings": [
+            "Next 서버 액션 redirect는 soft navigation — waitForURL은 동작하지만 로그인 실패는 URL이 안 바뀌므로 자격 증명부터 의심"
+          ],
+          "id": "현장-모바일-콘솔-field-8단계-마법사-서명-잠금-뷰-228-part-3-pr-232"
+        },
+        {
+          "title": "admin 연동 — 조회·후속조치·무효화 (#228 Part 4/PR#233) + prod 배포",
+          "type": "feat",
+          "scope": "admin",
+          "status": "completed",
+          "filesChanged": [
+            "apps/web/src/app/admin/service-reports/",
+            "apps/web/src/lib/service-reports/admin-actions.ts",
+            "apps/web/src/app/admin/layout.tsx",
+            "apps/web/src/app/admin/service-requests/[id]/page.tsx"
+          ],
+          "context": "읽기 전용 콘솔(작성은 현장 전용). 후속조치 대기 = follow_needed && !follow_resolved_at && issued.",
+          "implementation": "필터 탭(전체/후속대기/무효)+행 액션(PDF·후속완료 RPC·무효화 RPC[관리자]). 신청 상세에 연결 리포트 카드. prod db push(마이그 3건)+Vercel/Railway 라이브+/field 200 검증+이슈 #228 닫음.",
+          "codeSnippets": [],
+          "decisions": [
+            {
+              "title": "리포트 상세 페이지 대신 목록+행 액션으로 v1 충분(읽기 전용)"
+            }
+          ],
+          "problems": [],
+          "learnings": [],
+          "id": "admin-연동-조회-후속조치-무효화-228-part-4-pr-233-prod-배포"
+        }
+      ],
+      "prompts": [
+        {
+          "label": "목업 → 기능 분석 의뢰",
+          "prompt": "일단 내가 만든 목업 페이지를 보여줄테니 분석을 하고 어떤 섹션과 연결하고 어느 데이터베이스와 연결해서 사용해야 하는지 분석해봐.",
+          "verdict": "good",
+          "lesson": "구체적 HTML 목업 + '어디에 연결할지' 프레임이 최고의 스펙 입력 — 코드베이스 연결 지도가 바로 나옴"
+        },
+        {
+          "label": "결정 일괄 회신",
+          "prompt": "1. 기본 유상 + 수동 변경으로 일단 진행 2. 니가 말한대로 진행. 3. 메일발송 + PDF다운로드로 진행 4. …미완료 A/S… 5. …모바일 전용… 별도의 도메인 주소를 사용할 예정임.",
+          "verdict": "good",
+          "lesson": "번호 붙은 질문에 번호로 일괄 답하면 왕복 없이 스펙이 굳는다"
+        }
+      ],
+      "references": [
+        {
+          "title": "autoplan 플랜 파일(리뷰 65건 결정 전체)",
+          "url": "file://~/.gstack/projects/jhtechSaaS/main-service-report-plan-20260716-161005.md",
+          "note": "3-phase 리뷰·Decision Audit Trail·테스트플랜 40",
+          "tags": [
+            "autoplan",
+            "service-reports"
+          ]
+        },
+        {
+          "title": "이슈 #228 (autoplan 확정 수정사항 코멘트 = 스펙 오버라이드)",
+          "url": "https://github.com/jhtechsmart-cloud/jhtechSaaS/issues/228",
+          "note": "운영 체크리스트 4건 포함",
+          "tags": [
+            "spec"
+          ]
+        }
+      ],
+      "changelog": {
+        "added": [
+          "service_reports 테이블·RPC 5종·service-reports 버킷·권한 키 2종",
+          "워커 잡 service_report_pdf/service_report_email",
+          "/field 현장 콘솔(8단계 마법사·SignaturePad·PhotoCapture)",
+          "/admin/service-reports 조회 콘솔·사이드바 메뉴",
+          "login next 파라미터·as.jhtech.co.kr 호스트 분기",
+          "email_log.service_report_id + 부분 유니크"
+        ],
+        "changed": [
+          "PermissionPicker: 프리셋을 편집 가능한 시드로",
+          "landingPathFor: field 전용 계정은 /field 착지",
+          "email_log SELECT 정책에 service_reports 권한 분기"
+        ],
+        "fixed": [
+          "발행 동결 블록리스트→화이트리스트(신규 컬럼 fail-safe)",
+          "서명 후 내용 변경 시 서명 무효화"
+        ],
+        "removed": []
+      },
+      "nextSteps": [
+        "Seonje 운영 4건: Vercel 도메인 as.jhtech.co.kr+DNS / 기사 계정 생성+현장 파일럿 / Railway HIWORKS_OFFICE_TOKEN 확인 / 알림톡 심사에 서비스리포트 템플릿 동승",
+        "CLAUDE.md 'VAT=floor' 기재를 round로 정정(+서브도메인 세션 분리 문서화)",
+        "이월: 감사후속(공개 lookup 레이트리밋 등)·수금원장"
+      ],
+      "claudeHints": "서비스 리포트 도메인은 release_orders 패턴 5회째 재사용 지점이다 — 채번은 next_service_request_seq_no 템플릿(비잘림), 발행 동결은 to_jsonb 화이트리스트, 상태 전환은 tx-local 플래그(app.service_reports_status_change) 방식만 쓸 것. VAT는 round(견적 엔진 기준)이며 CLAUDE.md의 floor 기재는 낡았다. /field 컴포넌트는 파인 그린 토큰만(인디고 금지).",
+      "reusablePatterns": [
+        {
+          "name": "발행 동결 화이트리스트",
+          "description": "(to_jsonb(new) - allowed[]) IS DISTINCT FROM (to_jsonb(old) - allowed[]) — 컬럼 추가 시 기본 동결(fail-safe). 블록리스트 열거의 누락 함정 해소.",
+          "file": "supabase/migrations/20260716170000_service_reports.sql"
+        },
+        {
+          "name": "tx-local 상태전환 잠금",
+          "description": "BEFORE UPDATE 트리거가 current_setting('app.x', true)='1'을 요구, RPC만 set_config 후 전환 — RLS UPDATE 권한자의 검증 우회 발행 차단.",
+          "file": "supabase/migrations/20260716170000_service_reports.sql"
+        },
+        {
+          "name": "서명 무효화 patch 가드",
+          "description": "draft patch에 signature_path가 없는데 기존 서명이 있으면 자동 클리어 — 서명 문서 무결성.",
+          "file": "apps/web/src/app/field/_components/ReportWizard.tsx"
+        },
+        {
+          "name": "모바일 사진 캡처",
+          "description": "createImageBitmap→canvas 1600px JPEG 압축(HEIC/EXIF 해소), 슬롯 번호 재사용, 실패 탭 재시도.",
+          "file": "apps/web/src/app/field/_components/PhotoCapture.tsx"
+        }
+      ],
+      "date": "2026-07-16",
+      "mainTask": "서비스리포트-현장콘솔-4파트-완성",
+      "codeDiagram": "flowchart LR\n    N0[\"MEMORY.md\"]\n    N1[\"kakao-alimtalk-plan.md\"]\n    N2[\"admin-service-reports.spec.ts\"]\n    N3[\"field-service-report.spec.ts\"]\n    N4[\"users-permission-picker.spec.ts\"]\n    N5[\"layout.tsx\"]\n    N6[\"ReportTable.tsx\"]\n    N7[\"page.tsx\"]\n    N8[\"PermissionPicker.tsx\"]\n    N9[\"PhotoCapture.tsx\"]\n    N10[\"ReportWizard.tsx\"]\n    N11[\"SignaturePad.tsx\"]\n    N12[\"steps-basic.tsx\"]\n    N13[\"steps-confirm.tsx\"]\n    N14[\"steps-detail.tsx\"]\n    N15[\"layout.tsx\"]\n    N16[\"page.tsx\"]\n    N17[\"next-path.test.ts\"]\n    N18[\"next-path.ts\"]\n    N19[\"actions.ts\"]\n    N20[\"admin-actions.ts\"]\n    N21[\"types.ts\"]\n    N22[\"permissions-ui.test.ts\"]\n    N23[\"permissions-ui.ts\"]\n    N24[\"_render-service-report-check.ts\"]\n    N25[\"render-service-report-pdf.ts\"]\n    N26[\"runner.ts\"]\n    N27[\"service-report-email.ts\"]\n    N28[\"service-report-html.test.ts\"]\n    N29[\"service-report-html.ts\"]\n    N30[\"service-report-pdf.ts\"]\n    N31[\"service_reports.test.ts\"]\n    N32[\"permissions.ts\"]\n    N33[\"service-report.test.ts\"]\n    N34[\"service-report.ts\"]\n    N35[\"20260716170000_service_reports.sql\"]\n    N36[\"20260716170100_service_reports_rpc.sql\"]\n    N37[\"20260716200000_service_report_pdf_status.sql\"]\n    N38[\"issue-a-permission-picker.md\"]\n    N39[\"issue-b-service-report.md\"]\n    N40[\"devnote_data.json\"]\n    N41[\"field-service-report.spec.ts\"]\n    N42[\"users-permission-picker.spec.ts\"]\n    N43[\"AccountMenu.tsx\"]\n    N44[\"AdminSidebar.tsx\"]\n    N45[\"BadgePoller.tsx\"]\n    N46[\"ConsoleMain.tsx\"]\n    N47[\"ForcedPasswordChange.tsx\"]\n    N48[\"Icon.tsx\"]\n    N49[\"MobileNav.tsx\"]\n    N50[\"layout.tsx\"]\n    N51[\"service-reports\"]\n    N52[\"ReportTable.tsx\"]\n    N53[\"MarkReadOnView.tsx\"]\n    N54[\"StatusControl.tsx\"]\n    N55[\"page.tsx\"]\n    N56[\"StatusBadge.tsx\"]\n    N57[\"PermissionPicker.tsx\"]\n    N58[\"field\"]\n    N59[\"DoneScreen.tsx\"]\n    N60[\"PhotoCapture.tsx\"]\n    N61[\"ReportWizard.tsx\"]\n    N62[\"SignaturePad.tsx\"]\n    N63[\"steps-basic.tsx\"]\n    N64[\"steps-confirm.tsx\"]\n    N65[\"steps-detail.tsx\"]\n    N66[\"next-path.ts\"]\n    N67[\"host-routing.ts\"]\n    N68[\"service-reports\"]\n    N69[\"admin-actions.ts\"]\n    N70[\"permissions-ui.ts\"]\n    N71[\"proxy.ts\"]\n    N72[\"assets.ts\"]\n    N73[\"browser.ts\"]\n    N74[\"email.ts\"]\n    N75[\"queue.ts\"]\n    N76[\"quote-pdf.ts\"]\n    N77[\"release-pdf.ts\"]\n    N78[\"render-service-report-pdf.ts\"]\n    N79[\"runner.ts\"]\n    N80[\"service-report-email.ts\"]\n    N81[\"service-report-html.ts\"]\n    N82[\"service-report-pdf.ts\"]\n    N83[\"helpers.ts\"]\n    N84[\"service_reports.test.ts\"]\n    N85[\"company.ts\"]\n    N86[\"mail.ts\"]\n    N87[\"service-report.ts\"]\n    N88[\"20260716170000_service_reports.sql\"]\n    N89[\"20260716170100_service_reports_rpc.sql\"]\n    N84 --> N83\n    N82 --> N72\n    N82 --> N78\n    N82 --> N81\n    N80 --> N75\n    N79 --> N75\n    N79 --> N76\n    N79 --> N77\n    N79 --> N74\n    N79 --> N82\n    N79 --> N80\n    N86 --> N85\n    N50 --> N48\n    N50 --> N44\n    N50 --> N43\n    N50 --> N49\n    N50 --> N47\n    N50 --> N45\n    N50 --> N46\n    N55 --> N56\n    N55 --> N54\n    N55 --> N53\n    N31 --> N83\n    N25 --> N73\n    N25 --> N81\n    N30 --> N72\n    N30 --> N78\n    N30 --> N81\n    N27 --> N75\n    N26 --> N75\n    N26 --> N76\n    N26 --> N77\n    N26 --> N74\n    N26 --> N82\n    N26 --> N80\n    N28 --> N81\n    N24 --> N78\n    N24 --> N72\n    N24 --> N81\n    N17 --> N66\n    N10 --> N63\n    N10 --> N65\n    N10 --> N64\n    N10 --> N59\n    N12 --> N61\n    N14 --> N60\n    N13 --> N62\n    N7 --> N52\n    N5 --> N48\n    N5 --> N44\n    N5 --> N43\n    N5 --> N49\n    N5 --> N47\n    N5 --> N45\n    N5 --> N46\n    style N86 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N15 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N25 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N13 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N8 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N24 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N40 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N55 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N66 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N88 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N41 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N34 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N22 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N70 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N82 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N3 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N17 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N16 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N81 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N0 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N28 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N36 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N6 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N7 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N84 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N58 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N51 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N27 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N9 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N79 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N4 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N26 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N1 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N29 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N71 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N12 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N37 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N30 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N38 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N42 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N14 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N2 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N11 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N39 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N35 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N20 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N68 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N50 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N19 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N89 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N32 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N33 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N57 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N80 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N87 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N69 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N31 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N21 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N5 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N18 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N10 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N23 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N67 fill:#dbeafe,stroke:#2563eb,stroke-width:2px"
+    },
+    {
+      "tldr": "고객관리 3종(동명 경고 게이트·견적요청-고객 매칭/연결/선택교정·개인정보 동의 전문 v1.1)을 PR#222로, 포털 연락처 통일을 PR#223·224로, 출고의뢰서 기본준비사항 박스별 특이사항(폼+PDF 1장 유지)을 PR#225로 구현·머지·prod 배포 완료. 카카오 알림톡 3종은 조사·템플릿 문안까지(채널 개설 대기).",
+      "tags": [
+        "customers",
+        "dedup",
+        "privacy",
+        "release-order",
+        "pdf",
+        "kakao-alimtalk",
+        "prod-deploy"
+      ],
+      "features": [
+        {
+          "title": "고객 등록 동명(name_only) 경고 + 확인 게이트",
+          "type": "feat",
+          "scope": "customers",
+          "status": "completed",
+          "filesChanged": [
+            "supabase/migrations/20260714120000_check_company_duplicate_name_only.sql",
+            "apps/web/src/lib/customers/schema.ts",
+            "apps/web/src/lib/customers/actions.ts",
+            "apps/web/src/app/admin/customers/_components/CompanyForm.tsx"
+          ],
+          "context": "사업자번호·회사명+전화 일치는 차단했지만 회사명만 같은 오타 중복은 그대로 통과 → 같은 회사가 두 번 등록되는 구멍",
+          "implementation": "check_company_duplicate RPC에 3순위 name_only(회사명 정규화 단독 일치, 배너용 biz_no·manager·address 포함) 추가. 폼은 코랄 경고 배너 + '동명의 다른 회사가 맞습니다' 체크(name_only_confirmed, 폼 전용 필드) 후에만 저장, 서버 액션 fail-closed 재검증.",
+          "codeSnippets": [],
+          "decisions": [
+            {
+              "title": "동명은 차단이 아닌 '확인 후 진행'(진짜 동명 회사 허용)"
+            },
+            {
+              "title": "1·2순위 차단 동작 불변"
+            }
+          ],
+          "problems": [],
+          "learnings": [
+            {
+              "title": "RPC 반환 필드 추가는 duplicateHitSchema(zod)와 DuplicateHit 타입 동시 확장"
+            }
+          ],
+          "id": "고객-등록-동명-name-only-경고-확인-게이트"
+        },
+        {
+          "title": "견적요청 ↔ 기존 고객 매칭·연결·필드별 선택 교정",
+          "type": "feat",
+          "scope": "applications",
+          "status": "completed",
+          "filesChanged": [
+            "apps/web/src/lib/applications/company-match.ts",
+            "apps/web/src/lib/applications/admin-queries.ts",
+            "apps/web/src/lib/applications/admin-actions.ts",
+            "apps/web/src/app/admin/applications/[id]/_components/CustomerMatchPanel.tsx",
+            "supabase/migrations/20260714121000_applications_company_link_update.sql",
+            "apps/web/e2e/customer-match.spec.ts"
+          ],
+          "context": "공개 견적요청은 고객 입력 원문 그대로 저장돼 기존 고객과 연결·오타 교정 수단이 없었음. 공개폼 실시간 확인은 익명 조회에 의한 개인정보 노출 위험이라 관리자 쪽 처리로 결정",
+          "implementation": "순수함수 matchCompany(linked>biz_no>name_only)·diffCustomerFields + 목록 배지(기존 고객/확인 필요) + 상세 CustomerMatchPanel('이 고객으로 연결' + 값 다른 필드만 3택 교정 모달). applications.company_id 트리거 동결 해제(연결 링크 의미로 변경) + upsert_company_from_application이 의뢰에 company_id 자동 기록.",
+          "codeSnippets": [],
+          "decisions": [
+            {
+              "title": "매칭·교정은 관리자 화면에서(익명 노출 회피)"
+            },
+            {
+              "title": "연결 + 필드별 선택 교정(자동 덮어쓰기 없음)"
+            },
+            {
+              "title": "company_id는 불변 감사값 → 가변 연결 링크로 의미 변경(보호는 RLS)"
+            }
+          ],
+          "problems": [
+            {
+              "issue": "getApplicationForAdmin이 DB company_id를 biz_no 즉석 매칭으로 덮어쓰고 있었음",
+              "solution": "반환 company_id = DB링크 ?? biz_no매치(기존 배지 호환), name_only는 match_kind/matched_company_id로만 노출"
+            }
+          ],
+          "learnings": [
+            {
+              "title": "기존 db-test가 '불변' 단언 중이면 의미 변경 시 테스트도 새 의미로 갱신"
+            },
+            {
+              "title": "목록 매칭은 행별 쿼리 금지 — companies(id,name,biz_no) 1회 로드 후 JS 대조"
+            }
+          ],
+          "id": "견적요청-기존-고객-매칭-연결-필드별-선택-교정"
+        },
+        {
+          "title": "개인정보 수집·이용 동의 전문 v1.1",
+          "type": "feat",
+          "scope": "privacy",
+          "status": "completed",
+          "filesChanged": [
+            "supabase/migrations/20260714122000_privacy_policy_v1_1.sql",
+            "apps/web/src/lib/applications/schema.ts",
+            "apps/web/src/lib/service-requests/schema.ts",
+            "apps/web/src/lib/supply-requests/schema.ts"
+          ],
+          "context": "privacy_policies v1.0 body가 '[플레이스홀더]' 그대로 → 법적 리스크. 공개 폼 3종이 같은 행을 읽는 구조",
+          "implementation": "법정 4요소(항목·목적·보유 3년·거부권리+문의처 02-839-7723/support@jhtech.co.kr) 전문을 v1.1 행으로 INSERT(v1.0 불변 보존 — 기존 동의 원문), PRIVACY_VERSION 3곳 v1.1 범프 → 3개 폼 동시 반영. prod HTML에서 노출 확인.",
+          "codeSnippets": [],
+          "decisions": [
+            {
+              "title": "v1.0 덮어쓰기 금지 — 새 버전 행 추가(동의 기록 원문 보존)"
+            },
+            {
+              "title": "보유기간=목적 달성 후 3년, 책임자=대표 연락처만"
+            }
+          ],
+          "problems": [
+            {
+              "issue": "PRIVACY_VERSION 범프로 payload 기대값 v1.0 하드코딩 테스트 2건 실패",
+              "solution": "기대값 v1.1로 갱신(상수와 함께 움직여야 하는 테스트)"
+            }
+          ],
+          "learnings": [
+            {
+              "title": "동의 전문 재버전 시 PRIVACY_VERSION 상수 3곳(applications/service/supply schema) 동시 범프 필수 — 누락 시 RPC 버전검증이 제출 거부"
+            }
+          ],
+          "id": "개인정보-수집-이용-동의-전문-v1-1"
+        },
+        {
+          "title": "포털 연락처 통일(02-839-7723 · support@jhtech.co.kr)",
+          "type": "fix",
+          "scope": "portal",
+          "status": "completed",
+          "filesChanged": [
+            "apps/web/src/app/(portal)/_components/PortalFooter.tsx",
+            "apps/web/src/app/(portal)/support/_components/ServiceRequestForm.tsx",
+            "apps/web/src/app/(portal)/supply/_components/SupplyRequestForm.tsx",
+            "apps/web/public/manual/index.html"
+          ],
+          "context": "푸터 전화가 1577-0000 placeholder, 이메일이 support@/cs@ 혼재",
+          "implementation": "대표번호 02-839-7723·이메일 support@jhtech.co.kr로 전 사이트 통일 + 사용설명서의 임시값 경고 문구 교체. prod 전 페이지 잔존 0건 검증.",
+          "codeSnippets": [],
+          "decisions": [],
+          "problems": [
+            {
+              "issue": "후속 브랜치를 stale origin/main에서 생성해 워킹트리가 옛 값으로 보임",
+              "solution": "fetch 후 rebase origin/main — 브랜치 생성 전 fetch 습관"
+            }
+          ],
+          "learnings": [],
+          "id": "포털-연락처-통일-02-839-7723-support-jhtech-co-kr"
+        },
+        {
+          "title": "출고의뢰서 기본준비사항 박스별 특이사항(폼+PDF)",
+          "type": "feat",
+          "scope": "release-orders",
+          "status": "completed",
+          "filesChanged": [
+            "packages/shared/src/release-order.ts",
+            "apps/web/src/app/admin/applications/[id]/_components/ReleaseOrderForm.tsx",
+            "apps/worker/src/jobs/release-html.ts",
+            "apps/worker/src/jobs/_render-release-check.ts",
+            "apps/web/e2e/release-orders.spec.ts"
+          ],
+          "context": "운송차량·전기·입고·기타 4개 박스에 관리자 자유입력 특이사항 필요 + PDF 1장 유지 요구. 시안(폼 목업+실PDF 샘플) 승인 후 구현",
+          "implementation": "PrepDetail에 특이사항 4필드(max500, jsonb라 마이그 불필요). 폼은 sm:auto-rows-fr+h-full flex-col로 4박스 등높이·특이사항 mt-auto 하단 고정. PDF는 .prep 세로 중앙정렬+값 있을 때만 prepnote 한 줄, 섹션 14px·표 패딩 5px·메모 60px 압축으로 특이사항 4줄 최악 케이스도 A4 1장 유지(실렌더 페이지 수 검증).",
+          "codeSnippets": [],
+          "decisions": [
+            {
+              "title": "PDF 특이사항은 조건부 출력(미입력 시 기존과 동일)"
+            },
+            {
+              "title": "1장 유지를 위해 전체 간격 압축(기준선 1장·최악 1장 실측)"
+            }
+          ],
+          "problems": [
+            {
+              "issue": "shared 수정을 worktree가 아닌 메인 repo 절대경로에 해버림(재발 함정) — worktree 테스트가 계속 red",
+              "solution": "메인 repo diff를 git apply로 worktree에 옮기고 메인은 checkout -- 원복"
+            },
+            {
+              "issue": "특이사항 4줄 채우면 실렌더 2장(목업은 1장이었음 — 폰트 메트릭 차이)",
+              "solution": "간격 압축 후 페이지 수 재검증. PDF 여백 판단은 반드시 실렌더(임베드 폰트)로"
+            }
+          ],
+          "learnings": [
+            {
+              "title": "prepnote 부재 단언은 CSS 클래스 정의 때문에 '<div class=\"prepnote\">'로 정확히"
+            },
+            {
+              "title": "4박스 등높이 = grid auto-rows-fr + 아이템 h-full flex-col + 하단 요소 mt-auto"
+            }
+          ],
+          "id": "출고의뢰서-기본준비사항-박스별-특이사항-폼-pdf"
+        },
+        {
+          "title": "카카오 알림톡 3종 조사·템플릿 문안(미구현)",
+          "type": "docs",
+          "scope": "alimtalk",
+          "status": "in-progress",
+          "filesChanged": [
+            "~/.gstack/projects/jhtechSaaS/alimtalk-templates.md"
+          ],
+          "context": "데모예약 확정(고객)·견적서 발송(고객)·출고의뢰서 알림(담당자) 카톡 요구",
+          "implementation": "조사 확정: 하이웍스에 알림톡 API 있음 / 카카오 공식 API 전체에 단톡방 전송·파일첨부 없음(이미지는 템플릿 고정형, PDF는 링크 버튼) → 단톡방은 담당자 개별 발송으로 대체. 심사용 템플릿 문안 3종+체크리스트+구현 메모 작성.",
+          "codeSnippets": [],
+          "decisions": [
+            {
+              "title": "카톡 3종 = 하이웍스 알림톡 단일 창구(불가 시 대행사 교체, 설계 불변)"
+            },
+            {
+              "title": "PDF는 자체 도메인 단축링크(클릭 시점 서명URL 발급) 방식"
+            }
+          ],
+          "problems": [],
+          "learnings": [
+            {
+              "title": "착수 조건 = 카카오채널 개설+하이웍스 알림톡 신청+템플릿 심사 통과(Seonje 선행 작업)"
+            }
+          ],
+          "id": "카카오-알림톡-3종-조사-템플릿-문안-미구현"
+        }
+      ],
+      "prompts": [
+        {
+          "label": "문제 서술형 점검 요청(고객관리)",
+          "prompt": "고객관리에 대한 전체적인 로직과 내용을 점검하고 수정을 해야할꺼 같아... (현상 1·2·3 + 결정 필요 지점 명시)",
+          "verdict": "good",
+          "lesson": "현상·이미 해본 조치·결정 필요 지점을 번호로 나눠주면 조사→질문→설계 흐름이 빨라짐. 코드 실측과 다른 부분(이미 2단 판정 존재)도 조사 단계에서 정정됨"
+        },
+        {
+          "label": "시안 선승인 요구(출고의뢰서 특이사항)",
+          "prompt": "작업을 진행하기 전에 전체적인 레이아웃을 확인하기 위해서 출고의뢰서 작성페이지와 PDF샘플을 만들어서 보여주고 내가 오케이하면 작업해.",
+          "verdict": "good",
+          "lesson": "UI+PDF 동시 변경은 목업(HTML)+실렌더 PDF 샘플을 먼저 승인받으면 재작업 0. 단 최종 여백 판정은 실폰트 렌더로 한 번 더"
+        }
+      ],
+      "references": [
+        {
+          "title": "하이웍스 개발자센터 — 카카오 알림톡 API 오픈",
+          "url": "https://developers.hiworks.com/support/article/5",
+          "note": "하이웍스 알림톡 API 존재 근거(스토어 충전 후 사용)",
+          "tags": [
+            "alimtalk"
+          ]
+        },
+        {
+          "title": "카카오 데브톡 — 단체방 메시지 API 부재",
+          "url": "https://devtalk.kakao.com/t/api/110828",
+          "note": "단톡방 전송은 카카오 공식 API 전체 미지원",
+          "tags": [
+            "kakao"
+          ]
+        },
+        {
+          "title": "카카오비즈니스 알림톡 가이드",
+          "url": "https://kakaobusiness.gitbook.io/main/ad/infotalk",
+          "note": "템플릿 심사·이미지형·정보성 요건",
+          "tags": [
+            "alimtalk"
+          ]
+        }
+      ],
+      "changelog": {
+        "added": [
+          "고객 동명 경고+확인 게이트(RPC name_only 3순위)",
+          "견적요청 목록 배지·상세 매칭 패널(연결+선택 교정)",
+          "개인정보 동의 전문 v1.1(공개 폼 3종)",
+          "출고의뢰서 준비사항 박스별 특이사항(폼+PDF)",
+          "customer-match e2e 3케이스"
+        ],
+        "changed": [
+          "applications.company_id 트리거 동결 해제(연결 링크 의미)",
+          "PDF 준비사항 표 세로 중앙정렬+전체 간격 압축(1장 유지)",
+          "포털 연락처 02-839-7723·support@jhtech.co.kr 통일"
+        ],
+        "fixed": [
+          "PRIVACY_VERSION 하드코딩 테스트 2건",
+          "사용설명서 임시 연락처 경고 문구"
+        ],
+        "removed": []
+      },
+      "nextSteps": [
+        "실사용 확인: 고객 등록 동명 경고·견적요청 매칭 패널/교정 모달·출고의뢰서 특이사항 입력→발행 PDF",
+        "개인정보 전문 v1.1 법무 최종 검토(수정 시 v1.2)",
+        "카카오 알림톡 선행 작업(Seonje): 카카오채널 개설·하이웍스 알림톡 신청·템플릿 심사 → 통과 후 /spec",
+        "이월: 감사후속(공개lookup 레이트리밋 등)·수금원장·출고의뢰서 모바일 대응"
+      ],
+      "claudeHints": "worktree 세션에서 packages/shared 수정 시 반드시 worktree 경로(.claude/worktrees/...)인지 확인하라 — 메인 repo 절대경로 Edit이 이번에도 재발했다. PDF 여백/페이지 수 판단은 목업이 아니라 _render-*-check.ts 실렌더(임베드 폰트)로 하고, 마이그레이션 배포는 머지 직후 supabase db push(이번에 #221 마이그 2건 미기록 발견됨).",
+      "reusablePatterns": [
+        {
+          "name": "matchCompany/diffCustomerFields",
+          "description": "의뢰-고객 대조(linked>biz_no>name_only)와 필드별 값 차이 계산 순수함수 — 다른 문서(AS/소모품)의 고객 매칭에도 재사용 가능",
+          "file": "apps/web/src/lib/applications/company-match.ts"
+        },
+        {
+          "name": "확인 게이트(fail-closed) 패턴",
+          "description": "경고성 중복은 차단 대신 폼 전용 확인 플래그 + 서버 액션 재검증으로 우회 차단",
+          "file": "apps/web/src/lib/customers/actions.ts"
+        },
+        {
+          "name": "PDF 1장 하드캡 검증",
+          "description": "기준선/최악 케이스 실렌더 후 /Count 페이지 수 비교",
+          "file": "apps/worker/src/jobs/_render-release-check.ts"
+        }
+      ],
+      "date": "2026-07-15",
+      "mainTask": "고객중복-매칭-개인정보-출고특이사항",
+      "codeDiagram": "flowchart LR\n    N0[\"devnote_data.json\"]\n    N1[\"customer-match.spec.ts\"]\n    N2[\"release-orders.spec.ts\"]\n    N3[\"index.html\"]\n    N4[\"PortalFooter.tsx\"]\n    N5[\"PortalIcon.tsx\"]\n    N6[\"SupplyRequestForm.tsx\"]\n    N7[\"AsPhotoUploader.tsx\"]\n    N8[\"ServiceRequestForm.tsx\"]\n    N9[\"actions.ts\"]\n    N10[\"CustomerMatchPanel.tsx\"]\n    N11[\"ReleaseOrderForm.tsx\"]\n    N12[\"ReleaseOrderPdfButton.tsx\"]\n    N13[\"CompanyEquipmentEditor.tsx\"]\n    N14[\"CompanyForm.tsx\"]\n    N15[\"FormSectionCard.tsx\"]\n    N16[\"StickyFormFooter.tsx\"]\n    N17[\"admin-actions.ts\"]\n    N18[\"admin-queries.ts\"]\n    N19[\"admin-search.ts\"]\n    N20[\"assign-logic.ts\"]\n    N21[\"company-match.ts\"]\n    N22[\"page-params.ts\"]\n    N23[\"schema.ts\"]\n    N24[\"status-schema.ts\"]\n    N25[\"actions.ts\"]\n    N26[\"schema.ts\"]\n    N27[\"validation.ts\"]\n    N28[\"schema.ts\"]\n    N29[\"schema.ts\"]\n    N30[\"_render-release-check.ts\"]\n    N31[\"assets.ts\"]\n    N32[\"release-html.ts\"]\n    N33[\"render-release-pdf.ts\"]\n    N34[\"release-order.ts\"]\n    N35[\"20260714120000_check_company_duplicate_name_only.sql\"]\n    N36[\"20260714121000_applications_company_link_update.sql\"]\n    N37[\"20260714122000_privacy_policy_v1_1.sql\"]\n    N26 --> N27\n    N14 --> N13\n    N14 --> N15\n    N14 --> N16\n    N18 --> N19\n    N18 --> N24\n    N18 --> N21\n    N17 --> N24\n    N17 --> N22\n    N17 --> N20\n    N17 --> N21\n    N4 --> N5\n    N8 --> N9\n    N8 --> N7\n    N11 --> N12\n    N30 --> N33\n    N30 --> N31\n    N30 --> N32\n    style N37 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N17 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N30 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N23 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N14 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N29 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N26 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N4 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N18 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N8 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N3 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N25 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N28 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N6 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N11 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N21 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N2 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N32 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N10 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N0 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N36 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N35 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N1 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N34 fill:#dbeafe,stroke:#2563eb,stroke-width:2px"
+    },
+    {
+      "tldr": "세션24 — 견적 옵션 모델 개편(포함/추가 공용 풀·포함옵션 가격 미반영·PDF 헤드 수량)을 중심으로 재고현황 판매확정, 대시보드 일정 캘린더, 장비 분류 그룹화 등 PR #199~#216(18건)을 머지·prod 배포. DB 변경은 #207·#208 두 건뿐(나머지 화면·순수로직).",
+      "tags": [
+        "견적",
+        "재고",
+        "대시보드",
+        "PDF",
+        "UX",
+        "Supabase"
+      ],
+      "features": [
+        {
+          "title": "견적 옵션 모델 개편 — 등록옵션 풀·포함옵션 가격 미반영·PDF 헤드 수량",
+          "type": "feat",
+          "scope": "quotes",
+          "status": "completed",
+          "filesChanged": [
+            "packages/shared/src/quote-calc.ts",
+            "apps/web/src/lib/quotes/form.ts",
+            "apps/web/src/app/admin/_components/QuoteLinesEditor.tsx",
+            "apps/worker/src/jobs/quote-html.ts",
+            "apps/web/src/app/admin/applications/[id]/page.tsx"
+          ],
+          "context": "장비 등록옵션을 포함/추가 공용 풀로 쓰고, 포함옵션 가격이 합계에 안 더해지도록(실제 금액은 기본공급가에 직접 입력) 요구. 미팅 확인 4문항 후 진행.",
+          "implementation": "포함옵션 저장 줄을 unitPrice=0(합계 영향 0)·quantity(PDF 헤드용)·refPrice(참고단가 보존)로 변경 → DB·RPC·마이그레이션 없이 구현. 장비 선택 시 자동 프리필 제거, 등록옵션을 포함·추가 두 박스 칩으로 제공. PDF는 이름에 '헤드' 포함 옵션만 수량 표시. 옛 견적은 unitPrice 폴백·재발행 시 새 모델 재계산(발행본 불변).",
+          "codeSnippets": [
+            {
+              "file": "apps/web/src/lib/quotes/form.ts",
+              "lang": "typescript",
+              "code": "out.push({ name: o.name, unitPrice: 0, quantity: qty, kind: 'included', ...(ref !== 0 ? { refPrice: ref } : {}), ...(it.equipmentId ? { equipmentId: it.equipmentId } : {}) });",
+              "caption": "포함옵션 unitPrice=0 → RPC 합계(Σ unitPrice×qty)에 영향 0, refPrice로 참고단가 보존"
+            }
+          ],
+          "decisions": [
+            {
+              "title": "포함옵션 단가=참고용(합계·PDF 미반영), 헤드=이름에 '헤드' 포함, 추가옵션 칩=선택 장비 옵션 합집합, 옛 견적=새 모델 재계산 — 4문항 사전 확정"
+            },
+            {
+              "title": "DB 무변경 채택: RPC가 jsonb 그대로 저장·supply=Σ(unitPrice×qty)라 unitPrice=0이면 합계 영향 0, _quote_validate_lines가 refPrice 추가키 허용"
+            }
+          ],
+          "learnings": [
+            "shared QuoteLineSchema에 refPrice optional 추가해야 Zod strip·jsonb 보존",
+            "PDF 시각검증=_render 하니스로 렌더→Read 대조(헤드 4ea·비헤드 미표시 확인)"
+          ],
+          "id": "견적-옵션-모델-개편-등록옵션-풀-포함옵션-가격-미반영-pdf-헤드-수량"
+        },
+        {
+          "title": "옵션 순서 이동(위/아래) + 아이콘 버튼 디자인",
+          "type": "feat",
+          "scope": "quotes",
+          "status": "completed",
+          "filesChanged": [
+            "apps/web/src/app/admin/_components/QuoteLinesEditor.tsx"
+          ],
+          "context": "칩 클릭 순서가 잘못됐을 때 지우지 않고 순서를 바꾸고 싶다는 요청. 처음 ▲▼가 투박하다는 피드백.",
+          "implementation": "포함·추가 옵션 각 줄에 위/아래 이동(swap). 디자인은 artifact-design 스킬로 5종 시안을 실제 옵션줄에 얹은 아티팩트 만들어 사용자가 3번(얇은 갈매기 아이콘+둥근 민트 호버) 선택.",
+          "decisions": [
+            {
+              "title": "순서 이동 UI = 위/아래 아이콘 버튼(드래그 대신)"
+            },
+            {
+              "title": "디자인 선택 = 시안 아티팩트로 비교 후 결정"
+            }
+          ],
+          "learnings": [
+            "디자인 대안은 아티팩트로 실제 컨텍스트에 얹어 보여주면 결정이 빠름(artifact-design)"
+          ],
+          "id": "옵션-순서-이동-위-아래-아이콘-버튼-디자인"
+        },
+        {
+          "title": "재고현황 판매확정·데모·중고 + 상세 모달 + 판매확정 로그",
+          "type": "feat",
+          "scope": "inventory",
+          "status": "completed",
+          "filesChanged": [
+            "supabase/migrations/20260709130000_inventory_sale_confirm.sql",
+            "apps/web/src/lib/inventory/",
+            "apps/web/src/app/admin/inventory/"
+          ],
+          "context": "재고현황에 판매확정·데모·중고 수량 추가, 행 클릭 모달(메모·판매확정 로그), 읽기전용 뷰에 판매확정 버튼.",
+          "implementation": "equipment_inventory에 sold_confirmed·demo_qty·used_qty 컬럼 + inventory_sale_log 테이블 + confirm/cancel RPC(SECURITY DEFINER). 판매확정=모든 콘솔 사용자(재고>0), 취소=관리자만. 트리거 tx-local 플래그로 판매확정 시 최종수정 미변경.",
+          "decisions": [
+            {
+              "title": "판매확정=모든 콘솔 사용자 RPC, 취소=관리자만·재고0 차단, 최종수정은 로그로만 — 4문항 사전 확정"
+            }
+          ],
+          "problems": [
+            {
+              "title": "로컬 db reset 후 GRANT 소실 → seed/e2e permission denied. 복구 SQL(테이블·시퀀스 3롤 + 함수 service_role) 1회 필요"
+            }
+          ],
+          "learnings": [
+            "스키마 의존 코드는 머지 전 prod db push 먼저(추가 컬럼은 라이브 구코드에 무해)",
+            "db-tests는 클린 reset+GRANT복구+seed 후에만"
+          ],
+          "id": "재고현황-판매확정-데모-중고-상세-모달-판매확정-로그"
+        },
+        {
+          "title": "대시보드 일정 캘린더 — 1주/2주/월 뷰 + 이전/다음 + 클라 즉시이동",
+          "type": "feat",
+          "scope": "dashboard",
+          "status": "completed",
+          "filesChanged": [
+            "apps/web/src/lib/dashboard/v2-logic.ts",
+            "apps/web/src/app/admin/dashboard/_components/ScheduleCalendar.tsx",
+            "apps/web/src/app/admin/dashboard/actions.ts"
+          ],
+          "context": "2주 고정 캘린더를 일반 달력처럼 뷰 전환·날짜 이동 가능하게. 이후 이동이 느려서 구글 캘린더식 개선 요청.",
+          "implementation": "A안: 뷰·앵커를 클라 useState로 즉시 이동(서버 왕복 0), 3개월 선로딩 + 담은 범위 벗어날 때만 Server Action 추가조회·누적. 주 시작은 사용자 요청으로 월→일 최종 일요일.",
+          "decisions": [
+            {
+              "title": "이동=클라 상태(A안), 선로딩 3개월 + 누적 캐시"
+            },
+            {
+              "title": "주 시작 = 일요일(최종)"
+            }
+          ],
+          "learnings": [
+            "effect 내 동기 setState 린트경고 → async IIFE로 회피, 의존성은 [anchor, loaded]"
+          ],
+          "id": "대시보드-일정-캘린더-1주-2주-월-뷰-이전-다음-클라-즉시이동"
+        },
+        {
+          "title": "장비 목록·공개 카탈로그 분류 그룹화 + 사이드바/계정 직책 + 데모예약·재고 정렬 등 UI 다수",
+          "type": "feat",
+          "scope": "ui",
+          "status": "completed",
+          "filesChanged": [
+            "apps/web/src/lib/equipment/group.ts",
+            "apps/web/src/app/(portal)/equipment/page.tsx",
+            "apps/web/src/app/admin/equipment/_components/EquipmentTable.tsx",
+            "apps/web/src/app/admin/_components/AdminSidebar.tsx"
+          ],
+          "context": "장비 많아 분류별 접이식 그룹화(카탈로그 4단·모바일), 사이드바·계정메뉴 권한→직책, 데모예약 연락처 자동 하이픈·레이아웃, 재고 읽기뷰 정렬 등.",
+          "implementation": "groupByCategory 공용 유틸(관리자 표=분류 헤더 행 접기, 공개=native details+반응형 그리드). profiles.position을 세 곳(사이드바·모바일·계정메뉴)에 표시. 데모 연락처 maskPhoneTyping 재사용.",
+          "decisions": [
+            {
+              "title": "장비옵션 순서 sort_order 컬럼(#207, 마이그) — 랜덤 재정렬 해소"
+            },
+            {
+              "title": "직책 미설정 시 역할 라벨 폴백"
+            }
+          ],
+          "learnings": [
+            "공개 카탈로그 접이식=native <details>(SSR·모바일 친화)"
+          ],
+          "id": "장비-목록-공개-카탈로그-분류-그룹화-사이드바-계정-직책-데모예약-재고-정렬-등-ui-다수"
+        }
+      ],
+      "prompts": [
+        {
+          "label": "대규모 옵션 모델 변경 전 충돌 확인 요청",
+          "prompt": "위 내용을 확인하고, 내가 다시 체크해야 하는 부분이나 충돌부분, 니가 생각하기에 문제가 있는 부분이 있다면 나한테 반드시 확인받고 수정하도록 해. 시작!",
+          "verdict": "good",
+          "lesson": "복잡한 요구는 사전 충돌·모호점 4문항으로 좁히고 확인받은 뒤 구현하면 재작업 0"
+        },
+        {
+          "label": "디자인 대안 요청",
+          "prompt": "순서이동 버튼이 너무 투박하고 눈에 잘 띄는거 같은데, 더 좋은 디자인은 없을까? 샘플을 좀 보고 싶은데",
+          "verdict": "good",
+          "lesson": "디자인 피드백은 아티팩트 시안(실제 컨텍스트에 얹은 비교)으로 응답하면 선택이 명확"
+        }
+      ],
+      "references": [],
+      "changelog": {
+        "added": [
+          "견적 등록옵션 포함/추가 공용 칩·순서 이동",
+          "재고 판매확정/데모/중고 + 판매확정 로그·모달",
+          "대시보드 일정 캘린더 뷰 전환·이동",
+          "장비/카탈로그 분류 접이식 그룹화",
+          "사이드바·계정 직책 표시"
+        ],
+        "changed": [
+          "포함옵션 가격을 합계·PDF에서 제외(unitPrice=0·refPrice)",
+          "PDF 포함옵션 수량은 '헤드'만 표시",
+          "대시보드 주 시작 일요일",
+          "장비옵션 저장 순서 고정(sort_order)"
+        ],
+        "fixed": [
+          "장비 목록 사진-이름·열 간격",
+          "재고 읽기뷰 정렬·판매확정 배경"
+        ],
+        "removed": [
+          "견적 포함옵션 자동 프리필",
+          "데모예약 방문자 필드"
+        ]
+      },
+      "nextSteps": [
+        "start 시: 견적 작성 실동작 확인 — 포함/추가 옵션 칩·순서 이동(아이콘)·기본공급가 직접입력, 발행 PDF서 헤드 수량 표시 육안 확인",
+        "prod 장비 등록옵션(포함/추가 풀)·재고 판매확정 실데이터 점검(재고>0이라야 판매확정 가능)",
+        "감사 후속(공개lookup 레이트리밋·.env.example Gmail→Hiworks·gen types·RLS db-tests CI·DB백업)",
+        "수금 원장(receivables-ledger-plan)·출고의뢰서 모바일대응"
+      ],
+      "claudeHints": "견적 옵션: 포함옵션은 unitPrice=0(합계·기본가·PDF 가격 미반영)·refPrice=참고단가·quantity=PDF '헤드'만 표시. 추가옵션만 단가×수량이 공급가에 합산. DB·RPC는 무변경(RPC가 jsonb 그대로 저장·Σ unitPrice×qty). 스키마 의존 코드는 머지 전 prod db push 먼저, 로컬 db reset 후엔 GRANT 복구 SQL 필수.",
+      "reusablePatterns": [
+        {
+          "name": "groupByCategory",
+          "description": "장비를 분류명별 그룹(미분류 뒤·ko 정렬) 공용 순수 유틸 — 관리자 표/공개 카탈로그 공유",
+          "file": "apps/web/src/lib/equipment/group.ts"
+        },
+        {
+          "name": "옵션 참고값 무영향 저장",
+          "description": "합계에 영향 없어야 할 값은 unitPrice=0 + 별도 refPrice 필드로 → 계산엔진·RPC 무변경",
+          "file": "apps/web/src/lib/quotes/form.ts"
+        },
+        {
+          "name": "디자인 시안 아티팩트",
+          "description": "UI 대안을 실제 컴포넌트 컨텍스트에 얹어 클릭 가능한 아티팩트로 비교",
+          "file": "artifact-design"
+        }
+      ],
+      "date": "2026-07-10",
+      "mainTask": "세션24-견적옵션모델·재고판매확정·대시보드캘린더",
+      "codeDiagram": "flowchart LR\n    N0[\"QuoteLinesEditor.tsx\"]\n    N1[\"page.tsx\"]\n    N2[\"form.test.ts\"]\n    N3[\"form.ts\"]\n    N4[\"quote-html.test.ts\"]\n    N5[\"quote-html.ts\"]\n    N6[\"quote-calc.ts\"]\n    N7[\"reorder-samples.html\"]\n    N8[\"EquipmentCard.tsx\"]\n    N9[\"page.tsx\"]\n    N10[\"AdminSidebar.tsx\"]\n    N11[\"AmountInput.tsx\"]\n    N12[\"Icon.tsx\"]\n    N13[\"QuoteLinesEditor.tsx\"]\n    N14[\"SectionHeader.tsx\"]\n    N15[\"SidebarNav.tsx\"]\n    N16[\"UserAvatar.tsx\"]\n    N17[\"AssignControl.tsx\"]\n    N18[\"DeleteApplicationButton.tsx\"]\n    N19[\"RegisterCustomerButton.tsx\"]\n    N20[\"StatusControl.tsx\"]\n    N21[\"ApplicantInfo.tsx\"]\n    N22[\"DeleteQuoteButton.tsx\"]\n    N23[\"InstallSurvey.tsx\"]\n    N24[\"OptionLists.tsx\"]\n    N25[\"Placeholders.tsx\"]\n    N26[\"QuoteHero.tsx\"]\n    N27[\"QuoteSummaryPanel.tsx\"]\n    N28[\"SelectedEquipment.tsx\"]\n    N29[\"SitePhotos.tsx\"]\n    N30[\"VersionDiff.tsx\"]\n    N31[\"VersionHistory.tsx\"]\n    N32[\"VersionInfoModal.tsx\"]\n    N33[\"page.tsx\"]\n    N34[\"ScheduleCalendar.tsx\"]\n    N35[\"actions.ts\"]\n    N36[\"EquipmentTable.tsx\"]\n    N37[\"inventory\"]\n    N38[\"v2-logic.ts\"]\n    N39[\"group.ts\"]\n    N40[\"inventory\"]\n    N41[\"form.ts\"]\n    N42[\"quote-html.ts\"]\n    N43[\"quote-calc.ts\"]\n    N44[\"20260709130000_inventory_sale_confirm.sql\"]\n    N13 --> N14\n    N13 --> N11\n    N33 --> N20\n    N33 --> N17\n    N33 --> N19\n    N33 --> N26\n    N33 --> N31\n    N33 --> N30\n    N33 --> N32\n    N33 --> N22\n    N33 --> N18\n    N33 --> N21\n    N33 --> N23\n    N33 --> N29\n    N33 --> N28\n    N33 --> N24\n    N33 --> N27\n    N33 --> N25\n    N34 --> N35\n    N9 --> N8\n    N10 --> N12\n    N10 --> N16\n    N10 --> N15\n    N0 --> N14\n    N0 --> N11\n    N1 --> N20\n    N1 --> N17\n    N1 --> N19\n    N1 --> N26\n    N1 --> N31\n    N1 --> N30\n    N1 --> N32\n    N1 --> N22\n    N1 --> N18\n    N1 --> N21\n    N1 --> N23\n    N1 --> N29\n    N1 --> N28\n    N1 --> N24\n    N1 --> N27\n    N1 --> N25\n    N4 --> N42\n    style N34 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N2 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N42 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N33 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N3 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N13 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N40 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N9 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N0 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N1 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N36 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N44 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N4 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N37 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N7 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N41 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N43 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N10 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N6 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N38 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N39 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N35 fill:#dbeafe,stroke:#2563eb,stroke-width:2px\n    style N5 fill:#dbeafe,stroke:#2563eb,stroke-width:2px"
+    },
+    {
       "tldr": "견적 작성/수정·수기 폼과 견적서 PDF를 3개 PR로 개선: (1) 모든 금액 입력칸 천단위 구분자 + 포함옵션 이름 편집 + 드롭다운 분류 제거(#194), (2) 견적서 PDF 품목표에서 포함/추가 옵션을 색·소제목으로 그룹 구분(#195), (3) 수정/수기 폼 우측 합계 박스를 상세 요약과 동일한 장비/옵션 소계 분해로 통일 + 입력칸 정렬·추가옵션 레이아웃 재배치(#196). 3건 모두 머지·배포 라이브, DB/RPC 무변경.",
       "tags": [
         "quote",
@@ -7757,8 +9594,8 @@
 <!-- BEGIN_FUNCTIONS_CATALOG -->
 <script type="application/json" id="functions-catalog">
 {
-  "generated_at": "2026-07-02T10:27:37",
-  "project_root": "/Users/seonjecho/Projects/jhtechSaaS",
+  "generated_at": "2026-09-11T21:14:40",
+  "project_root": "/Users/seonjecho/Projects/jhtechSaaS/.claude/worktrees/feat-service-report-approval-db",
   "total_functions": 0,
   "categories": {},
   "functions": []

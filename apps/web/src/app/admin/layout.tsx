@@ -53,9 +53,10 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   const supabase = await createSupabaseServerClient();
   const [{ data: authUser }, { data: meProfile }] = await Promise.all([
     supabase.auth.getUser(),
-    supabase.from("profiles").select("name, avatar_url").eq("id", access.userId).single(),
+    supabase.from("profiles").select("name, avatar_url, position").eq("id", access.userId).single(),
   ]);
   const userName = (meProfile as { name?: string | null } | null)?.name ?? null;
+  const userPosition = (meProfile as { position?: string | null } | null)?.position ?? null;
   const userEmail = authUser?.user?.email ?? null;
   const avatarUrl = avatarPublicUrl((meProfile as { avatar_url?: string | null } | null)?.avatar_url);
 
@@ -76,8 +77,13 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     { href: "/admin/sales-logs", label: "영업일지", icon: "book", show: anyOf(["quotes.write", "customers.edit", "customers.view_all"]), section: "업무" },
     {
       href: "/admin/service-requests", label: "A/S", icon: "service", section: "업무",
-      show: anyOf(["service_requests.view_all", "service_requests.status", "service_requests.claim"]),
+      show: anyOf(["service_requests.view_all", "service_requests.status", "service_requests.claim", "service_requests.create"]),
       badge: unread,
+    },
+    {
+      // 서비스 리포트(현장 A/S 결과 보고서) — 조회 전용. 작성은 현장 콘솔(/field).
+      href: "/admin/service-reports", label: "서비스 리포트", icon: "service", section: "업무",
+      show: anyOf(["service_reports.write", "service_reports.view", "service_reports.view_all", "service_reports.approve", "service_reports.complete"]),
     },
     {
       href: "/admin/supply-requests", label: "소모품신청", icon: "supply", section: "업무",
@@ -86,7 +92,12 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     },
     // 데모예약 — 조회는 전 직원(쓰기만 demo_reservations.write로 게이팅)
     { href: "/admin/demo-reservations", label: "데모예약", icon: "calendarCheck", show: true, section: "업무" },
-    { href: "/admin/equipment", label: "장비", icon: "equipment", show: can(perms, "equipment.manage"), section: "카탈로그" },
+    {
+      // 장비 — #243: 영업(리포트 조회 view)도 상세·AS 이력 열람. 재고·분류는 manage 유지.
+      href: "/admin/equipment", label: "장비", icon: "equipment", section: "카탈로그",
+      show: can(perms, "equipment.manage") ||
+        anyOf(["service_reports.write", "service_reports.view", "service_reports.view_all", "service_reports.approve", "service_reports.complete"]),
+    },
     { href: "/admin/inventory", label: "재고현황", icon: "inventory", show: can(perms, "equipment.manage"), section: "카탈로그" },
     { href: "/admin/consumables", label: "소모품", icon: "consumables", show: can(perms, "consumables.manage"), section: "카탈로그" },
     { href: "/admin/categories", label: "분류", icon: "categories", show: can(perms, "equipment.manage"), section: "카탈로그" },
@@ -103,6 +114,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
         isAdmin={isAdmin}
         initialOverride={initialOverride}
         userName={userName}
+        userPosition={userPosition}
         avatarUrl={avatarUrl}
       />
 
@@ -110,7 +122,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
       <div className="flex min-w-0 flex-1 flex-col">
         {/* 상단바 */}
         <header className="flex items-center gap-4 border-b border-border bg-surface px-6 py-3">
-          <MobileNav items={items.filter((it) => it.show)} isAdmin={isAdmin} />
+          <MobileNav items={items.filter((it) => it.show)} isAdmin={isAdmin} userName={userName} userPosition={userPosition} />
           <div className="flex max-w-md flex-1 items-center gap-2 rounded-lg border border-border bg-bg px-3 py-2 text-muted">
             <Icon name="search" size={16} />
             <span className="text-small">검색 (준비중)</span>
@@ -124,7 +136,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
                 </span>
               )}
             </span>
-            <AccountMenu imageUrl={avatarUrl} name={userName} email={userEmail} isAdmin={isAdmin} />
+            <AccountMenu imageUrl={avatarUrl} name={userName} email={userEmail} position={userPosition} isAdmin={isAdmin} />
           </div>
         </header>
 

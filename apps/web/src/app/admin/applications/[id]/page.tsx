@@ -1,3 +1,4 @@
+import { displayMailStatus } from "@/lib/email/display-status";
 import Link from "next/link";
 import { can } from "@jhtechsaas/shared";
 import { requireApplicationsConsole } from "@/lib/auth/guard";
@@ -5,6 +6,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getApplicationForAdmin } from "@/lib/applications/admin-queries";
 import { claimApplication } from "@/lib/applications/admin-actions";
 import { listAssignableStaff } from "@/lib/customers/queries";
+import { buildAssignOptions } from "@/lib/applications/assign-options";
 import type { ApplicationStatus } from "@/lib/customers/history";
 import { SURVEY_LABELS, SURVEY_FIELD_LABELS, PHOTO_SLOTS, type PhotoSlot } from "@/lib/applications/schema";
 import { ClaimButton } from "@/app/admin/_components/ClaimButton";
@@ -29,6 +31,8 @@ import { countReleaseOrdersForApplication } from "@/lib/applications/admin-queri
 import { diffQuoteVersions } from "@/lib/quotes/diff";
 import { buildVersionChip } from "@/lib/quotes/version-chip";
 import { ApplicantInfo } from "./_components/quote-frame/ApplicantInfo";
+import { CustomerMatchPanel } from "./_components/CustomerMatchPanel";
+import { diffCustomerFields, type CompanyMatchKind } from "@/lib/applications/company-match";
 import { InstallSurvey } from "./_components/quote-frame/InstallSurvey";
 import { SitePhotos } from "./_components/quote-frame/SitePhotos";
 import { SelectedEquipment } from "./_components/quote-frame/SelectedEquipment";
@@ -80,7 +84,8 @@ export default async function ApplicationDetailPage({
   const survey = fields.install_survey ?? {};
 
   // 권한 계산
-  const staff = await listAssignableStaff();
+  // 배정 후보 = 영업부만(불필요한 인원 노출 방지). 현재 담당자는 부서 무관하게 옵션에 보존.
+  const salesStaff = await listAssignableStaff({ department: "sales" });
   const canAssign = can(access.permissions, "applications.assign");
   const canClaim = can(access.permissions, "applications.claim");
   const canStatus = can(access.permissions, "applications.status");
@@ -140,7 +145,7 @@ export default async function ApplicationDetailPage({
     matched = items.map((it) => matchEquipmentName(it.name, catalog));
   } else {
     // 미발행 — 요청 장비(equipment_id 우선, 없으면 equipment_name 매칭) 1줄을 기본공급가로 미리보기.
-    // 포함옵션은 요청 장비의 카탈로그 옵션 전부(가격 포함 — 빌더와 동일하게 전부 포함옵션).
+    // 포함옵션 이름만 참고 표시(가격은 합계 미반영 — 새 모델). 실제 금액은 작성 폼서 기본공급가로.
     const reqEq =
       (typeof r.equipment_id === "string" ? catalog.find((e) => e.id === r.equipment_id) : undefined) ??
       (fields.equipment_name ? matchEquipmentName(fields.equipment_name, catalog) : null) ??
@@ -148,7 +153,7 @@ export default async function ApplicationDetailPage({
     items = reqEq ? [{ name: reqEq.name, unitPrice: reqEq.basePrice, quantity: 1 }] : [];
     optionRows = [];
     includedNames = reqEq ? reqEq.options.map((o) => o.name) : [];
-    includedSubtotal = reqEq ? reqEq.options.reduce((s, o) => s + Number(o.price || 0), 0) : 0;
+    includedSubtotal = 0; // 포함옵션 가격은 합계에 미반영(새 모델)
     matched = reqEq ? [reqEq] : [];
   }
   // 중복 제거 후 표시용 {name}
@@ -177,22 +182,49 @@ export default async function ApplicationDetailPage({
   // RPC와 동일한 경로 정규식(버킷-상대 `<uuid>/<slot>.ext`)을 admin 렌더 전에도 강제.
   const supabase = await createSupabaseServerClient();
 
+  // 기존 고객 매칭 패널 — 미연결 biz_no 일치(연결 제안) 또는 name_only(오타 확인) 시,
+  // 후보 고객 전체 필드를 조회해 값 차이(diffs)와 함께 클라 패널로 내려준다.
+  const matchKind = r.match_kind as CompanyMatchKind;
+  const matchedCompanyId = r.matched_company_id as string | null;
+  let matchPanel: React.ReactNode = null;
+  if (canManageCustomers && matchedCompanyId && (matchKind === "biz_no" || matchKind === "name_only")) {
+    const { data: cand } = await supabase
+      .from("companies")
+      .select("id,name,ceo,biz_no,phone,email,address")
+      .eq("id", matchedCompanyId)
+      .maybeSingle();
+    if (cand) {
+      const candidate = cand as { id: string; name: string; ceo: string | null; biz_no: string | null };
+      const diffs = diffCustomerFields(
+        {
+          company: str(r.company), ceo: str(r.ceo), biz_no: str(r.biz_no),
+          phone: str(r.phone), email: str(r.email), address: str(r.address),
+        },
+        cand as Record<string, string | null>,
+      );
+      matchPanel = (
+        <CustomerMatchPanel applicationId={id} matchKind={matchKind} candidate={candidate} diffs={diffs} />
+      );
+    }
+  }
+
   // 현재 견적의 최신 메일 발송 상태/대상(배지·재발송 모달용). 발행본만 의미 있음.
   let emailStatus: string | null = null;
   let lastSend: LastSend | null = null;
   if (selected) {
     const { data: el } = await supabase
       .from("email_log")
-      .select("status, to_email, created_at")
+      .select("status, simulated, to_email, created_at")
       .eq("quote_id", selected.id)
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();
-    const row = el as { status?: string; to_email?: string; created_at?: string } | null;
-    emailStatus = row?.status ?? null;
+    const row = el as { status?: string; simulated?: boolean; to_email?: string; created_at?: string } | null;
+    // sent+simulated(토큰 미설정 가짜 발송) → "simulated"로 구분 표시
+    emailStatus = row?.status ? displayMailStatus(row.status, row.simulated) : null;
     lastSend =
       row?.to_email && row?.created_at
-        ? { to: row.to_email, status: row.status ?? "", at: row.created_at }
+        ? { to: row.to_email, status: emailStatus ?? "", at: row.created_at }
         : null;
   }
 
@@ -247,6 +279,7 @@ export default async function ApplicationDetailPage({
 
   // 담당자 이름
   const assigneeName = (r.profiles as { name?: string } | null)?.name ?? null;
+  const staff = buildAssignOptions(salesStaff, r.assignee_id as string | null, assigneeName);
 
   // 처리 바 담당자 컨트롤 — 권한별 분기
   const assigneeNode = canAssign ? (
@@ -337,6 +370,7 @@ export default async function ApplicationDetailPage({
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1fr_320px]">
         {/* 좌측 본문 — 신청기업·신청장비가 먼저 보이게(버전이력·변경내역은 처리바 '버전정보' 모달로 이동). */}
         <div className="flex flex-col gap-6">
+          {matchPanel}
           <ApplicantInfo
             companyId={companyId}
             basic={basicFields}

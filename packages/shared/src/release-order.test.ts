@@ -22,6 +22,25 @@ describe("ReleaseOrderDetailsSchema", () => {
     expect((r as Record<string, unknown>).hacker).toBeUndefined();
     expect(r.site.power).toBe("단상 220V");
   });
+  it("준비사항 박스별 특이사항 — 기본 빈 문자열, 값 보존", () => {
+    const empty = ReleaseOrderDetailsSchema.parse({});
+    expect(empty.prep.transportNote).toBe("");
+    expect(empty.prep.electricalNote).toBe("");
+    expect(empty.prep.inboundNote).toBe("");
+    expect(empty.prep.otherPrepNote).toBe("");
+    const r = ReleaseOrderDetailsSchema.parse({
+      prep: { transport: ["카고"], transportNote: "지게차 필요", electricalNote: "380V 확인", inboundNote: "계단 이동", otherPrepNote: "로고 미수령" },
+    });
+    expect(r.prep.transportNote).toBe("지게차 필요");
+    expect(r.prep.electricalNote).toBe("380V 확인");
+    expect(r.prep.inboundNote).toBe("계단 이동");
+    expect(r.prep.otherPrepNote).toBe("로고 미수령");
+    expect(r.prep.transport).toEqual(["카고"]);
+  });
+  it("특이사항 500자 초과는 거부", () => {
+    const r = ReleaseOrderDetailsSchema.safeParse({ prep: { transportNote: "가".repeat(501) } });
+    expect(r.success).toBe(false);
+  });
 });
 
 describe("buildReleaseOrderPrefill", () => {
@@ -61,5 +80,39 @@ describe("buildReleaseOrderPrefill", () => {
     expect(out.install_at).toBeNull();
     expect(out.device_kind).toBe("printer"); // 미판별 시 기본 프린터
     expect(out.details.site.power).toBe("");
+  });
+});
+
+describe("buildReleaseOrderPrefill 본사/설치 주소", () => {
+  const base = { quote: null, deviceKind: "printer" as const };
+
+  it("연결 고객 있으면 본사=address·설치=address_actual1", () => {
+    const r = buildReleaseOrderPrefill({
+      ...base,
+      application: { company: "A", phone: "", address: "의뢰주소" },
+      company: { address: "본사주소", address_actual1: "설치주소" },
+    });
+    expect(r.hq_address).toBe("본사주소");
+    expect(r.install_address).toBe("설치주소");
+  });
+
+  it("고객 설치주소 없으면 설치=본사(폴백)", () => {
+    const r = buildReleaseOrderPrefill({
+      ...base,
+      application: { company: "A", phone: "", address: "의뢰주소" },
+      company: { address: "본사주소", address_actual1: "" },
+    });
+    expect(r.hq_address).toBe("본사주소");
+    expect(r.install_address).toBe("본사주소");
+  });
+
+  it("연결 고객 없으면 본사·설치 모두 의뢰주소 폴백", () => {
+    const r = buildReleaseOrderPrefill({
+      ...base,
+      application: { company: "A", phone: "", address: "의뢰주소" },
+      company: null,
+    });
+    expect(r.hq_address).toBe("의뢰주소");
+    expect(r.install_address).toBe("의뢰주소");
   });
 });

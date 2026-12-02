@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, it, test } from "vitest";
 import {
   ADMIN_PRESET,
   PERMISSION_REGISTRY,
@@ -9,7 +9,7 @@ import {
 
 describe("permission registry", () => {
   // E5a: capability registry. *.manage 3키는 step6에서 분해·삭제됨. 새 기능마다 키 추가, 스키마 변경 0.
-  test("registry는 20개 capability 키를 정의한다", () => {
+  test("registry는 24개 capability 키를 정의한다", () => {
     expect([...PERMISSIONS].sort()).toEqual(
       [
         "demo_reservations.write",
@@ -26,6 +26,12 @@ describe("permission registry", () => {
         "service_requests.view_all",
         "service_requests.status",
         "service_requests.claim",
+        "service_requests.create",
+        "service_reports.write",
+        "service_reports.view",
+        "service_reports.view_all",
+        "service_reports.approve",
+        "service_reports.complete",
         "supply_requests.view_all",
         "supply_requests.status",
         "supply_requests.claim",
@@ -34,6 +40,15 @@ describe("permission registry", () => {
         "users.manage",
       ].sort(),
     );
+  });
+
+  test("결재 키 2개(#285)는 A/S 그룹, SALES_PRESET 미포함", () => {
+    const approve = PERMISSION_REGISTRY.find((p) => p.key === "service_reports.approve");
+    const complete = PERMISSION_REGISTRY.find((p) => p.key === "service_reports.complete");
+    expect(approve?.group).toBe("A/S");
+    expect(complete?.group).toBe("A/S");
+    expect(SALES_PRESET).not.toContain("service_reports.approve");
+    expect(SALES_PRESET).not.toContain("service_reports.complete");
   });
 
   test("PERMISSIONS는 PERMISSION_REGISTRY에서 파생된다(키 집합 일치)", () => {
@@ -153,7 +168,7 @@ describe("신규 9키 — can() 동작 + users.manage 우회", () => {
 });
 
 describe("SALES_PRESET (영업담당 프리셋)", () => {
-  test("정확히 11키로 구성된다", () => {
+  test("정확히 12키로 구성된다", () => {
     expect([...SALES_PRESET].sort()).toEqual(
       [
         "applications.status",
@@ -164,6 +179,8 @@ describe("SALES_PRESET (영업담당 프리셋)", () => {
         "release_orders.write",
         "service_requests.status",
         "service_requests.claim",
+        "service_requests.create",
+        "service_reports.view",
         "supply_requests.status",
         "supply_requests.claim",
         "demo_reservations.write",
@@ -268,5 +285,17 @@ describe("supply_requests capabilities (P-E → E5a 분해)", () => {
   test("view_all만 보유 시 view_all 통과, status 불가(분리)", () => {
     expect(can(["supply_requests.view_all"], "supply_requests.view_all")).toBe(true);
     expect(can(["supply_requests.view_all"], "supply_requests.status")).toBe(false);
+  });
+});
+
+describe("SALES_PRESET — 서비스 리포트 조회 범위(#246)", () => {
+  it("읽기전용 view를 포함하고, draft까지 보이는 view_all·작성권한 write는 제외", () => {
+    expect(SALES_PRESET).toContain("service_reports.view");
+    expect(SALES_PRESET).not.toContain("service_reports.view_all");
+    expect(SALES_PRESET).not.toContain("service_reports.write");
+  });
+
+  it("view 키가 레지스트리에 등록돼 권한 피커에 노출된다", () => {
+    expect(PERMISSION_REGISTRY.some((p) => p.key === "service_reports.view")).toBe(true);
   });
 });

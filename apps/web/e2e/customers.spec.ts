@@ -36,6 +36,11 @@ const DIFF_BIZ_NO = "3000000007"; // 체크섬 유효 (가중치 알고리즘 �
 const PF_COMPANY_NAME = "E2E이력사";
 const PF_BIZ_NO = "5500001234"; // 10자리(직접 REST 삽입이라 체크섬 무관)
 
+// 시나리오 6(Task 7 — 고객 필수 강화) 전용 — 다른 시나리오와 겹치지 않는 독립 값
+const DUP_LIVE_COMPANY_NAME = "E2E중복원본사"; // 실시간 중복 경고 테스트에서 먼저 등록되는 회사
+const DUP_LIVE_BIZ_NO = "1000047514"; // 체크섬 유효(가중치 알고리즘 검증 완료)
+const NO_BIZNO_COMPANY_NAME = "E2E개인고객"; // '사업자번호 없음' 예외 등록 성공 테스트
+
 // 서비스롤 REST fetch 헬퍼
 async function serviceRoleFetch(
   path: string,
@@ -133,6 +138,10 @@ test.describe.serial("시나리오 1 — CRUD (직접입력)", () => {
 
     await nameInput.fill(CRUD_COMPANY_NAME);
     await page.getByLabel("사업자등록번호").fill(CRUD_BIZ_NO);
+    // 필수 강화(대표자·주소·연락처 최소1) — 채우지 않으면 저장이 client validation에 막힌다.
+    await page.getByLabel("대표자").fill("김대표");
+    await page.getByRole("textbox", { name: "본사주소" }).fill("서울시 강남구 테스트로 1");
+    await page.getByLabel("휴대폰").fill("010-1111-2222");
 
     // 보유장비 추가: 직접입력 모드(기본값)에서 장비명 입력
     await page.getByRole("button", { name: "+ 장비 추가" }).click();
@@ -368,6 +377,10 @@ test.describe.serial("시나리오 4 — 편집 시 보유장비 id 보존(diff-
 
     await nameInput.fill(DIFF_COMPANY_NAME);
     await page.getByLabel("사업자등록번호").fill(DIFF_BIZ_NO);
+    // 필수 강화(대표자·주소·연락처 최소1) — 채우지 않으면 저장이 client validation에 막힌다.
+    await page.getByLabel("대표자").fill("이대표");
+    await page.getByRole("textbox", { name: "본사주소" }).fill("서울시 마포구 테스트로 2");
+    await page.getByLabel("휴대폰").fill("010-3333-4444");
 
     // 보유장비 1행 추가 — 직접입력 모드(기본)로 장비명 입력
     await page.getByRole("button", { name: "+ 장비 추가" }).click();
@@ -606,5 +619,126 @@ test.describe.serial("시나리오 5 — 통합 고객이력(P-F)", () => {
     await page.goto(`/admin/customers/${companyId}`);
     // 회사명·통합이력이 노출되지 않는다(not-found 또는 권한 거부로 데이터 미렌더).
     await expect(page.getByText(PF_COMPANY_NAME)).toHaveCount(0, { timeout: 15_000 });
+  });
+});
+
+// ──────────────────────────────────────────────────────────────────────────────
+// 시나리오 6(Task 7) — 고객 등록 필수 강화: 필수 누락 차단 · 사업자번호 중복 실시간 경고
+// + 저장 잠금 · '사업자번호 없음' 예외 등록 성공.
+// ──────────────────────────────────────────────────────────────────────────────
+test.describe.serial("시나리오 6 — 고객 등록 필수 검증(Task 7)", () => {
+  test.beforeAll(async () => {
+    try {
+      // 이전 실행 잔여 정리(멱등) — biz_no·업체명 양쪽 기준.
+      await serviceRoleFetch(`/rest/v1/companies?biz_no=eq.1000039595`, {
+        method: "DELETE", headers: { Prefer: "return=minimal" },
+      });
+      await serviceRoleFetch(`/rest/v1/companies?biz_no=eq.${DUP_LIVE_BIZ_NO}`, {
+        method: "DELETE", headers: { Prefer: "return=minimal" },
+      });
+      await serviceRoleFetch(
+        `/rest/v1/companies?name=like.${encodeURIComponent("E2E중복%")}`,
+        { method: "DELETE", headers: { Prefer: "return=minimal" } },
+      );
+      await serviceRoleFetch(
+        `/rest/v1/companies?name=eq.${encodeURIComponent(NO_BIZNO_COMPANY_NAME)}`,
+        { method: "DELETE", headers: { Prefer: "return=minimal" } },
+      );
+      await serviceRoleFetch(
+        `/rest/v1/companies?name=eq.${encodeURIComponent("테스트상사")}`,
+        { method: "DELETE", headers: { Prefer: "return=minimal" } },
+      );
+    } catch (e) {
+      console.warn("시나리오 6 setup 정리 건너뜀:", e);
+    }
+  });
+
+  test.afterAll(async () => {
+    try {
+      await serviceRoleFetch(`/rest/v1/companies?biz_no=eq.1000039595`, {
+        method: "DELETE", headers: { Prefer: "return=minimal" },
+      });
+      await serviceRoleFetch(`/rest/v1/companies?biz_no=eq.${DUP_LIVE_BIZ_NO}`, {
+        method: "DELETE", headers: { Prefer: "return=minimal" },
+      });
+      await serviceRoleFetch(
+        `/rest/v1/companies?name=eq.${encodeURIComponent(NO_BIZNO_COMPANY_NAME)}`,
+        { method: "DELETE", headers: { Prefer: "return=minimal" } },
+      );
+      await serviceRoleFetch(
+        `/rest/v1/companies?name=eq.${encodeURIComponent("테스트상사")}`,
+        { method: "DELETE", headers: { Prefer: "return=minimal" } },
+      );
+    } catch (e) {
+      console.warn("시나리오 6 cleanup 건너뜀:", e);
+    }
+  });
+
+  // 6-1: 대표자·주소·연락처 미입력 → 저장 클릭해도 client validation 에러만 뜨고 redirect 없음.
+  test("6-1: 필수 누락(대표자·주소·연락처) → 저장 불가 + 에러 노출", async ({ page }) => {
+    await login(page);
+    await page.goto("/admin/customers/new");
+
+    const nameInput = page.getByLabel("업체명");
+    await expect(nameInput).toBeEnabled({ timeout: 15_000 });
+    await nameInput.fill("테스트상사");
+    // 사업자번호만 넣고 나머지 필수(대표자·주소·연락처)는 비움 → 저장 시 에러 노출
+    // (체크섬 유효값 — 가중치 알고리즘 검증 완료. 이 값 자체는 이 테스트의 관심사가 아님.)
+    await page.getByLabel("사업자등록번호").fill("1000039595");
+    await page.getByRole("button", { name: "저장" }).click();
+
+    // 대표자·주소·연락처 3개 필수가 모두 비어 있어 에러가 동시에 3개 뜬다(strict mode 위반
+    // 방지로 .first() 사용) — 정확한 에러 문구로 매칭(라벨/제목 "연락처(대표)" 등과 겹치지 않게).
+    await expect(
+      page
+        .getByText(
+          /대표자를 입력하세요|주소를 입력하세요|연락처\(휴대폰·전화1·대표연락처\)를 하나 이상 입력하세요/,
+        )
+        .first(),
+    ).toBeVisible({ timeout: 10_000 });
+    // 저장이 막혀 여전히 등록 페이지에 머문다(edit 페이지로 redirect 안 됨).
+    await expect(page).toHaveURL(/\/admin\/customers\/new/);
+  });
+
+  // 6-2: 기존 사업자번호를 새 폼에 입력 → 실시간 경고 카드 노출 + 저장 버튼 잠금.
+  test("6-2: 기존 사업자번호 입력 → 실시간 경고 + 저장 잠금", async ({ page }) => {
+    await login(page);
+
+    // ① 회사 A 먼저 등록(필수 다 채움) — 이 세션에서 자족적으로 만든다.
+    await page.goto("/admin/customers/new");
+    const nameInput = page.getByLabel("업체명");
+    await expect(nameInput).toBeEnabled({ timeout: 15_000 });
+    await nameInput.fill(DUP_LIVE_COMPANY_NAME);
+    await page.getByLabel("사업자등록번호").fill(DUP_LIVE_BIZ_NO);
+    await page.getByLabel("대표자").fill("박대표");
+    await page.getByRole("textbox", { name: "본사주소" }).fill("서울시 종로구 테스트로 3");
+    await page.getByLabel("휴대폰").fill("010-5555-6666");
+    await page.getByRole("button", { name: "저장" }).click();
+    await page.waitForURL(/\/admin\/customers\/[0-9a-f-]+\/edit$/, { timeout: 20_000 });
+
+    // ② 새 폼에서 같은 사업자번호 입력 → 실시간 경고 + 저장 잠금.
+    await page.goto("/admin/customers/new");
+    await expect(page.getByLabel("업체명")).toBeEnabled({ timeout: 15_000 });
+    await page.getByLabel("사업자등록번호").fill(DUP_LIVE_BIZ_NO);
+
+    await expect(page.getByText("이미 등록된 업체")).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole("button", { name: "저장" })).toBeDisabled();
+  });
+
+  // 6-3: '사업자번호 없음' 체크 → biz_no 없이도 저장 성공(개인·미발급 예외 경로).
+  test("6-3: 사업자번호 없음 체크 → 사업자번호 없이 등록 성공", async ({ page }) => {
+    await login(page);
+    await page.goto("/admin/customers/new");
+
+    const nameInput = page.getByLabel("업체명");
+    await expect(nameInput).toBeEnabled({ timeout: 15_000 });
+    await nameInput.fill(NO_BIZNO_COMPANY_NAME);
+    await page.getByLabel("대표자").fill("김개인");
+    await page.getByRole("textbox", { name: "본사주소" }).fill("부산시 해운대구 테스트로 4");
+    await page.getByLabel("휴대폰").fill("010-9999-8888");
+    await page.getByLabel("사업자번호 없음(개인·미발급)").check();
+    await page.getByRole("button", { name: "저장" }).click();
+
+    await page.waitForURL(/\/admin\/customers\/[0-9a-f-]+\/edit$/, { timeout: 20_000 });
   });
 });

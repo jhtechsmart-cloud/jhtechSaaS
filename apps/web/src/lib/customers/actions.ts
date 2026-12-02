@@ -6,8 +6,9 @@ import { PostgrestError } from "@supabase/supabase-js";
 import { normalizeBizNo, can } from "@jhtechsaas/shared";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { requireCustomersEdit, requireCustomersDelete, requireCustomersViewAll } from "@/lib/auth/guard";
-import { companyFormSchema, type CompanyFormValues } from "@/lib/customers/schema";
+import { requireAnyPermission, requireCustomersEdit, requireCustomersDelete } from "@/lib/auth/guard";
+import { companyFormSchema, makeCompanyFormSchema, type CompanyFormValues } from "@/lib/customers/schema";
+import { hasAnyContact } from "@/lib/customers/validation";
 import { getCustomers, customerKpiCounts, type CustomerListRow } from "@/lib/customers/queries";
 import { customerListParamsSchema } from "@/lib/customers/list-table";
 import { diffEquipment } from "@/lib/customers/equipment-diff";
@@ -74,8 +75,72 @@ function isUniqueViolation(error: PostgrestError): boolean {
   return error.code === "23505";
 }
 
+// name_only(회사명 단독 일치)는 차단이 아닌 확인 게이트 — 배너 표시용으로 기존 고객의
+// 사업자번호·담당자·주소가 추가로 담긴다(biz_no/name_phone 매치엔 없음).
+export type DuplicateHit = {
+  company_id: string;
+  name: string;
+  ceo: string | null;
+  match: "biz_no" | "name_phone" | "name_only";
+  biz_no?: string | null;
+  manager?: string | null;
+  address?: string | null;
+};
+
+const duplicateHitSchema = z.object({
+  company_id: z.guid(),
+  name: z.string(),
+  ceo: z.string().nullable(),
+  match: z.enum(["biz_no", "name_phone", "name_only"]),
+  biz_no: z.string().nullable().optional(),
+  manager: z.string().nullable().optional(),
+  address: z.string().nullable().optional(),
+});
+
+// RPC 실행 결과 — 오류 여부와 매치를 구분(게이트는 fail-closed, 자문 조회는 fail-open에 사용).
+async function runDuplicateRpc(
+  supabase: SupabaseClient,
+  input: { bizNo: string; name: string; phone: string; excludeId?: string },
+): Promise<{ error: boolean; hit: DuplicateHit | null }> {
+  const { data, error } = await supabase.rpc("check_company_duplicate", {
+    p_biz_no: input.bizNo || "",
+    p_name: input.name || "",
+    p_phone: input.phone || "",
+    p_exclude_id: input.excludeId ?? null,
+  });
+  if (error) { console.error("[customers.checkDuplicate]", error); return { error: true, hit: null }; }
+  if (data == null) return { error: false, hit: null };
+  const parsed = duplicateHitSchema.safeParse(data);
+  return { error: false, hit: parsed.success ? parsed.data : null };
+}
+
+// 대표 연락처 하나 — 중복 조회 phone 인자로 사용(휴대폰 우선).
+function representativeContact(v: { mobile: string; phone1: string; phone: string }): string {
+  return v.mobile || v.phone1 || v.phone || "";
+}
+
+// 클라이언트(CompanyForm) 실시간 중복 조회 — fail-open(오류 시 null=미차단, 저장 게이트는 아님).
+export async function checkCustomerDuplicate(input: {
+  bizNo: string; name: string; phone: string; excludeId?: string;
+}): Promise<DuplicateHit | null> {
+  const access = await requireCustomersEdit();
+  if (access.status === "forbidden") return null;
+  if (input.excludeId !== undefined && !z.guid().safeParse(input.excludeId).success) return null;
+  const supabase = await createSupabaseServerClient();
+  const res = await runDuplicateRpc(supabase, input);
+  return res.hit;
+}
+
+// 등록 후 복귀 허용 경로(#281 A/S 대행 접수에서 "고객 등록" 이탈 → 등록 직후 그 고객으로 접수 계속). 화이트리스트만.
+const RETURN_TO_ALLOWED = new Set(["/admin/service-requests/new"]);
+
 // 업체 신규 등록. id는 클라에서 미리 생성한 UUID(uuid()). 장비 저장 실패 시 보상 삭제.
-export async function createCustomer(id: string, values: CompanyFormValues): Promise<CustomerActionResult> {
+// returnTo(선택): 화이트리스트 경로면 `${returnTo}?company=<id>`로 복귀, 아니면 기본(편집 화면).
+export async function createCustomer(
+  id: string,
+  values: CompanyFormValues,
+  returnTo?: string,
+): Promise<CustomerActionResult> {
   const access = await requireCustomersEdit();
   if (access.status === "forbidden") return { error: "권한이 없습니다." };
   if (!z.guid().safeParse(id).success) return { error: "잘못된 요청입니다." };
@@ -89,6 +154,15 @@ export async function createCustomer(id: string, values: CompanyFormValues): Pro
   const assigneeId = canViewAll && v.assignee_id ? v.assignee_id : access.userId;
 
   const supabase = await createSupabaseServerClient();
+  // 서버 최종 중복 차단(실시간 조회와 저장 사이 경합 방지). 대표 연락처 하나로 판정.
+  // fail-closed: RPC 오류 시 중복 없음으로 간주하지 않고 저장을 중단(DB 백스톱은 biz_no unique뿐 — name+phone은 여기가 유일한 방어선).
+  const dupRes = await runDuplicateRpc(supabase, { bizNo: v.biz_no, name: v.name, phone: representativeContact(v) });
+  if (dupRes.error) return { error: "중복 확인 중 오류가 발생했습니다. 잠시 후 다시 시도하세요." };
+  if (dupRes.hit && dupRes.hit.match !== "name_only") return { error: `이미 등록된 업체입니다: ${dupRes.hit.name}` };
+  // 동명(name_only)은 차단이 아닌 확인 게이트 — 확인 플래그 없으면 거부(화면 우회 방지, fail-closed).
+  if (dupRes.hit && !v.name_only_confirmed) {
+    return { error: `동일한 업체명이 이미 등록돼 있습니다: ${dupRes.hit.name}. 동명의 다른 회사가 맞으면 확인 체크 후 다시 저장하세요.` };
+  }
   const { error } = await supabase.from("companies").insert({ id, ...companyRow(v), assignee_id: assigneeId });
   if (error) {
     if (isUniqueViolation(error)) return { error: "이미 등록된 사업자번호입니다." };
@@ -103,6 +177,7 @@ export async function createCustomer(id: string, values: CompanyFormValues): Pro
     return { error: "보유장비를 저장하지 못했습니다." };
   }
   revalidatePath("/admin/customers");
+  if (returnTo && RETURN_TO_ALLOWED.has(returnTo)) redirect(`${returnTo}?company=${id}`);
   redirect(`/admin/customers/${id}/edit`);
 }
 
@@ -111,7 +186,27 @@ export async function updateCustomer(id: string, values: CompanyFormValues): Pro
   const access = await requireCustomersEdit();
   if (access.status === "forbidden") return { error: "권한이 없습니다." };
   if (!z.guid().safeParse(id).success) return { error: "잘못된 요청입니다." };
-  const parsed = companyFormSchema.safeParse(values);
+
+  const supabase = await createSupabaseServerClient();
+  // 클라(그런더링 리졸버)를 신뢰하지 않으므로 서버도 원본을 조회해 동일 그런더링 규칙으로 재검증한다
+  // (사업자번호 미변경 시 체크섬 생략, 대표자·주소·연락처는 원본이 비어 있었으면 빈 값 허용).
+  const { data: orig, error: origErr } = await supabase
+    .from("companies")
+    .select("biz_no,ceo,address,mobile,phone1,phone")
+    .eq("id", id)
+    .maybeSingle();
+  if (origErr) {
+    console.error("[customers.update] 원본 조회 실패", origErr);
+    return { error: "저장하지 못했습니다." };
+  }
+  if (!orig) return { error: "이미 삭제되었거나 없는 항목입니다." };
+  const editSchema = makeCompanyFormSchema({
+    bizNo: orig.biz_no ?? "",
+    ceo: orig.ceo ?? "",
+    address: orig.address ?? "",
+    hasContact: hasAnyContact({ mobile: orig.mobile ?? "", phone1: orig.phone1 ?? "", phone: orig.phone ?? "" }),
+  });
+  const parsed = editSchema.safeParse(values);
   if (!parsed.success) return { error: "입력값을 확인하세요." };
   const v = parsed.data;
 
@@ -122,7 +217,15 @@ export async function updateCustomer(id: string, values: CompanyFormValues): Pro
     ? { ...companyRow(v), assignee_id: v.assignee_id || null }
     : companyRow(v);
 
-  const supabase = await createSupabaseServerClient();
+  // 서버 최종 중복 차단(실시간 조회와 저장 사이 경합 방지). 자기 자신은 제외.
+  // fail-closed: RPC 오류 시 중복 없음으로 간주하지 않고 저장을 중단(DB 백스톱은 biz_no unique뿐 — name+phone은 여기가 유일한 방어선).
+  const dupRes = await runDuplicateRpc(supabase, { bizNo: v.biz_no, name: v.name, phone: representativeContact(v), excludeId: id });
+  if (dupRes.error) return { error: "중복 확인 중 오류가 발생했습니다. 잠시 후 다시 시도하세요." };
+  if (dupRes.hit && dupRes.hit.match !== "name_only") return { error: `이미 등록된 업체입니다: ${dupRes.hit.name}` };
+  // 동명(name_only)은 차단이 아닌 확인 게이트 — 확인 플래그 없으면 거부(화면 우회 방지, fail-closed).
+  if (dupRes.hit && !v.name_only_confirmed) {
+    return { error: `동일한 업체명이 이미 등록돼 있습니다: ${dupRes.hit.name}. 동명의 다른 회사가 맞으면 확인 체크 후 다시 저장하세요.` };
+  }
   const { data, error } = await supabase.from("companies").update(patch).eq("id", id).select("id");
   if (error) {
     if (isUniqueViolation(error)) return { error: "이미 등록된 사업자번호입니다." };
@@ -168,7 +271,8 @@ export async function registerFromApplication(applicationId: string): Promise<{ 
 // 견적 신청 검색 서버 액션 — ApplicationPicker(클라이언트)에서 호출.
 // queries.ts는 server-only라 직접 import 불가 → server action으로 래핑.
 export async function searchApplicationsAction(query: string): Promise<{ error: string } | unknown[]> {
-  const access = await requireCustomersViewAll();
+  // 페이지 진입 권한(customers.edit)과 맞춤. 검색 범위는 RPC가 판정: view_all=전체, edit=본인이 볼 수 있는 의뢰만.
+  const access = await requireAnyPermission(["customers.view_all", "customers.edit"]);
   if (access.status === "forbidden") return { error: "권한이 없습니다." };
   const { searchApplicationsForCustomer } = await import("@/lib/customers/queries");
   return searchApplicationsForCustomer(query);
