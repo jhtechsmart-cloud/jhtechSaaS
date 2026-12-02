@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireQuotesWrite } from "@/lib/auth/guard";
+import { requireQuotePdfRead } from "@/lib/auth/guard";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 // 견적서 PDF 열람 — 클릭 시점에 서명URL을 새로 발급해 리다이렉트.
 // 서명URL(TTL 10분)을 화면 href에 박제하면 페이지를 오래 열어두고 클릭할 때 만료 에러가 난다.
 export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
-  const access = await requireQuotesWrite();
+  const access = await requireQuotePdfRead();
   if (access.status === "forbidden") return new Response("권한이 없습니다", { status: 403 });
 
   const { id } = await ctx.params;
