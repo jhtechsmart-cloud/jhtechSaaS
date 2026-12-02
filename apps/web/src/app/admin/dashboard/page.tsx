@@ -168,6 +168,7 @@ export default async function DashboardPage() {
         initialEvents={val(events) ?? []}
         initialWindow={calWindow}
         initialHidden={hiddenCalTypes}
+        canAddRelocation={can(access.permissions, "release_orders.write")}
       />
 
       <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[1fr_330px]">

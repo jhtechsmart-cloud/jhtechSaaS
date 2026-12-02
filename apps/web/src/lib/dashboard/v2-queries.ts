@@ -6,6 +6,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { kstDateOf, kstHmOf } from "@/lib/format/kst";
 import { parseTstzRange, durationMinOf } from "@/lib/demo-reservations/range";
 import { loadLatestDeliveries } from "@/lib/release-orders/deliveries";
+import { relocationCalendarEvents } from "@/lib/relocations/logic";
 import type { CalendarEvent } from "./v2-logic";
 
 /** 진행 중 견적 — 종결 전 의뢰 건수 + 각 의뢰 최신 견적 합계 금액. */
@@ -111,7 +112,7 @@ export async function staleQuoteSentCount(nowIso: string): Promise<number> {
 }
 
 /**
- * 2주 캘린더 이벤트 union — 5종(견적 발행·A/S 접수·소모품 신청·데모·납품)을 병렬 조회.
+ * 2주 캘린더 이벤트 union — 6종(견적 발행·A/S 접수·소모품 신청·데모·납품·이전)을 병렬 조회.
  * [fromKst, toKst) 반개구간.
  */
 export async function listCalendarEvents(
@@ -122,7 +123,7 @@ export async function listCalendarEvents(
   const fromIso = `${fromKst}T00:00:00+09:00`;
   const toIso = `${toKst}T00:00:00+09:00`;
 
-  const [quotesRes, svcRes, supRes, demoRes, deliveries] = await Promise.all([
+  const [quotesRes, svcRes, supRes, demoRes, deliveries, relocRes] = await Promise.all([
     supabase
       .from("quotes")
       .select("id, application_id, issued_at, applications:application_id(company)")
@@ -146,9 +147,24 @@ export async function listCalendarEvents(
       .neq("status", "canceled"),
     // 납품 = 발행 출고의뢰서의 의뢰별 최신 설치일시(견적 delivery_date 대체).
     loadLatestDeliveries(),
+    // 이전 = 반출일~반입일이 창과 겹치는 건(여러 날이면 매일 칸으로 펼침). 취소 제외.
+    supabase
+      .from("relocations")
+      .select("id, company, out_date, in_date, status")
+      .lt("out_date", toKst)
+      .gte("in_date", fromKst)
+      .neq("status", "canceled"),
   ]);
 
   const events: CalendarEvent[] = [];
+  if (relocRes.error) console.error("[dashboard.calendar.relocation]", relocRes.error);
+  events.push(
+    ...relocationCalendarEvents(
+      (relocRes.data ?? []) as { id: string; company: string; out_date: string; in_date: string; status: string }[],
+      fromKst,
+      toKst,
+    ),
+  );
 
   for (const raw of quotesRes.data ?? []) {
     const r = raw as Record<string, unknown>;

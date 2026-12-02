@@ -34,7 +34,7 @@ test.describe.serial("대시보드 v2 E2E", () => {
     await expect(page.getByText("일정", { exact: true })).toBeVisible();
     // 뷰 토글(1주/2주/월) + 이전/오늘/다음 이동 컨트롤(클라 버튼)
     await expect(page.getByRole("group", { name: "캘린더 표시 단위" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "이전" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "이전", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "다음" })).toBeVisible();
     // 일반 달력 형태 — 범위 라벨("2026년 6월…" 등) + 요일 헤더
     await expect(page.getByText(/^\d{4}년 \d{1,2}월/)).toBeVisible();

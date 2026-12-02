@@ -78,11 +78,14 @@ export function ScheduleCalendar({
   initialEvents,
   initialWindow,
   initialHidden = [],
+  canAddRelocation = false,
 }: {
   today: string;
   initialEvents: CalendarEvent[];
   initialWindow: CalWindow;
   initialHidden?: CalendarEventType[];
+  // 이전 일정 등록 버튼(출고의뢰서 작성 권한자만) — 별도 메뉴 없이 여기서만 등록(2026-11-19 미팅).
+  canAddRelocation?: boolean;
 }) {
   // 뷰·기준일은 클라 상태 — 이동은 즉시(리렌더만). 초기값 = 기본 2주 + 오늘.
   const [view, setView] = useState<CalendarView>(DEFAULT_CALENDAR_VIEW);
@@ -193,7 +196,16 @@ export function ScheduleCalendar({
       </div>
 
       {/* 범례 = 표시/숨김 토글 버튼. 꺼진 항목은 흐리게+취소선, 캘린더에서 해당 종류 칩이 사라짐. */}
-      <div className="flex flex-wrap gap-1 text-micro text-muted">
+      <div className="flex flex-wrap items-center gap-1 text-micro text-muted">
+        {canAddRelocation && (
+          <Link
+            href="/admin/relocations/new"
+            data-testid="relocation-new-link"
+            className="order-last ml-auto rounded-full border border-border px-3 py-1 text-micro font-semibold text-text hover:bg-surface-2"
+          >
+            + 이전 등록
+          </Link>
+        )}
         {CALENDAR_EVENT_TYPES.map((k) => {
           const off = hidden.has(k);
           return (
