@@ -75,6 +75,8 @@ export function CustomerActivityTabs({
   serviceRequests,
   supplyRequests,
   counts,
+  canEdit = true,
+  canQuote = true,
 }: {
   companyId: string;
   applications: HistoryApplication[];
@@ -82,6 +84,8 @@ export function CustomerActivityTabs({
   serviceRequests: HistoryServiceRequest[];
   supplyRequests: HistorySupplyRequest[];
   counts: Record<ActivityTabKey, number>;
+  canEdit?: boolean; // 조회 전용이면 '보유장비 등록' 버튼 숨김
+  canQuote?: boolean; // 견적서 작성 권한 없으면 '새 견적 작성' 버튼 숨김
 }) {
   const searchParams = useSearchParams();
   const active = activeTabFrom(searchParams.get("tab"));
@@ -110,8 +114,8 @@ export function CustomerActivityTabs({
                 icon={FileText}
                 label="견적"
                 description="견적을 작성하면 이 고객의 견적 이력이 여기에 쌓입니다"
-                ctaHref={`/admin/quotes/new?company=${companyId}`}
-                ctaLabel="새 견적 작성"
+                ctaHref={canQuote ? `/admin/quotes/new?company=${companyId}` : undefined}
+                ctaLabel={canQuote ? "새 견적 작성" : undefined}
               />
             ) : (
               applications.map((a) => (
@@ -138,8 +142,8 @@ export function CustomerActivityTabs({
                 icon={Package}
                 label="보유장비"
                 description="고객이 구입·보유한 장비를 등록하면 A/S 접수와 연결됩니다"
-                ctaHref="./edit"
-                ctaLabel="보유장비 등록"
+                ctaHref={canEdit ? "./edit" : undefined}
+                ctaLabel={canEdit ? "보유장비 등록" : undefined}
               />
             ) : (
               equipment.map((e) => (

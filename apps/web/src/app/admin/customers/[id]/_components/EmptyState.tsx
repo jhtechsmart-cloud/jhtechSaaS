@@ -13,8 +13,8 @@ export function EmptyState({
   icon: LucideIcon;
   label: string;
   description: string;
-  ctaHref: string;
-  ctaLabel: string;
+  ctaHref?: string; // 없으면 버튼 숨김(권한 없는 조회 전용 계정)
+  ctaLabel?: string;
 }) {
   return (
     <div className="flex min-h-[260px] flex-col items-center justify-center gap-3 text-center">
@@ -25,9 +25,11 @@ export function EmptyState({
         <p className="text-body font-semibold text-text">아직 {label} 내역이 없습니다</p>
         <p className="mt-1 text-small text-muted">{description}</p>
       </div>
-      <Link href={ctaHref} className={buttonVariants({ size: "sm" })}>
-        + {ctaLabel}
-      </Link>
+      {ctaHref && ctaLabel && (
+        <Link href={ctaHref} className={buttonVariants({ size: "sm" })}>
+          + {ctaLabel}
+        </Link>
+      )}
     </div>
   );
 }

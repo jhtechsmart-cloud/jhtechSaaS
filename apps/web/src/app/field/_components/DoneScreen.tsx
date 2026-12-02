@@ -45,6 +45,8 @@ export function DoneScreen({ report }: { report: ServiceReportRow }) {
     ? "수신 이메일 없음 — 필요하면 사무실에서 PDF 링크로 전달합니다"
     : email === "sent"
       ? `발송됨 → ${report.recipient_email}`
+      : email === "simulated"
+        ? "미발송(테스트 모드) — 메일 발송 설정 전이라 실제로 보내지 않았습니다"
       : email === "failed"
         ? "발송 실패 — 관리자 화면에서 확인해 주세요"
         : email === null

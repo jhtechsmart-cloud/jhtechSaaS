@@ -1,6 +1,7 @@
 "use server";
 // 현장 서비스 리포트 서버 액션(#228 Part 3). 모든 액션이 requireServiceReportsWrite를 재검증
 // (Server Action은 직접 POST 가능 — 가드 규약). 쓰기·검증은 전부 SECURITY DEFINER RPC가 수행.
+import { toFieldEmailStatus } from "./email-status";
 import { catalogDeviceLabel, SERVICE_REPORT_FINALIZED } from "@jhtechsaas/shared";
 import { requireServiceReportsWrite } from "@/lib/auth/guard";
 import { groupByCategory } from "@/lib/equipment/group";
@@ -331,12 +332,13 @@ export async function emailStatusAction(id: string): Promise<Result<EmailStatus>
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
     .from("email_log")
-    .select("status")
+    .select("status, simulated")
     .eq("service_report_id", id)
+    // 고객 메일만 — 승인 요청 알림(kind=approval_notice, 결재자 수신)을 고객 발송으로 오표시하지 않게.
+    .eq("kind", "customer")
     .order("created_at", { ascending: false })
     .limit(1);
   if (error) return { ok: false, error: error.message };
-  const status = (data?.[0] as { status?: string } | undefined)?.status;
-  if (!status) return { ok: true, data: "skipped" };
-  return { ok: true, data: status as EmailStatus };
+  // 테스트 모드(하이웍스 토큰 미설정) 발송은 'simulated' — 실제 미발송을 '발송됨'으로 보이지 않게.
+  return { ok: true, data: toFieldEmailStatus(data?.[0] as { status?: string; simulated?: boolean | null } | undefined) };
 }

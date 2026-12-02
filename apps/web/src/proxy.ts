@@ -43,13 +43,10 @@ export async function proxy(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user && request.nextUrl.pathname.startsWith("/admin")) {
-    const url = request.nextUrl.clone();
-    url.pathname = "/login";
-    return NextResponse.redirect(url);
-  }
-  // 현장 콘솔(/field)은 로그인 후 원래 화면으로 복귀(next) — 현장 작성 중 세션 만료 대비.
-  if (!user && request.nextUrl.pathname.startsWith("/field")) {
+  // 관리 콘솔(/admin)·현장 콘솔(/field) 모두 로그인 후 원래 화면으로 복귀(next) —
+  // 메일·메신저로 받은 의뢰·리포트 링크를 열었을 때 대시보드로 튕기지 않게, 현장 작성 중 세션 만료 대비.
+  // next 값은 로그인 액션의 sanitizeNextPath가 같은 앱 절대경로만 허용(open redirect 차단).
+  if (!user && (request.nextUrl.pathname.startsWith("/admin") || request.nextUrl.pathname.startsWith("/field"))) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.search = "?next=" + encodeURIComponent(request.nextUrl.pathname + request.nextUrl.search);

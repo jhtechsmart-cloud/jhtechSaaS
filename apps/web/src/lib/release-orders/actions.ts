@@ -149,7 +149,8 @@ export async function saveReleaseOrderAction(
 }
 
 // 출고의뢰서 발행 — draft→issued. RPC가 견적·설치일 존재(I1 가드)·권한·행스코프를 검증하고
-// release_pdf 잡을 enqueue(워커가 PDF 생성). 성공 시 의뢰 상세로 복귀.
+// release_pdf 잡을 enqueue(워커가 PDF 생성). 성공 시 출고의뢰서 화면에 머문다 —
+// 발행 배너의 'PDF 생성 중…' → [출고의뢰서 PDF]가 바로 보이게(의뢰 상세로 보내면 다시 들어와야 했음).
 export async function issueReleaseOrderAction(
   releaseOrderId: string,
   applicationId: string,
@@ -165,5 +166,5 @@ export async function issueReleaseOrderAction(
     return { error: raisedMessage(error, "출고의뢰서를 발행하지 못했습니다.") };
   }
   revalidatePath("/admin/applications", "layout");
-  redirect(`/admin/applications/${applicationId}`);
+  redirect(`/admin/applications/${applicationId}/release-order`);
 }

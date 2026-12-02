@@ -2,7 +2,7 @@ import Link from "next/link";
 import { can } from "@jhtechsaas/shared";
 import { Toaster } from "@/components/ui/sonner";
 import { SavedToast } from "./_components/SavedToast";
-import { requireCustomersEdit } from "@/lib/auth/guard";
+import { requireCustomersRead } from "@/lib/auth/guard";
 import { getCompanyDetail, getCustomerHistory } from "@/lib/customers/queries";
 import { listSalesLogsForCompany } from "@/lib/sales-logs/queries";
 import { SalesLogPanel } from "@/app/admin/_components/SalesLogPanel";
@@ -23,13 +23,13 @@ export default async function CustomerDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const access = await requireCustomersEdit();
+  const access = await requireCustomersRead();
   if (access.status === "forbidden") {
     return (
       <main className="flex min-h-dvh flex-col items-center justify-center gap-3 p-6">
         <p className="text-h2 font-semibold text-text">접근 권한이 없습니다</p>
         <p className="text-small text-muted">
-          고객 관리 권한(customers.edit)이 필요합니다. 관리자에게 문의하세요.
+          고객 등록·수정 또는 고객 전체조회 권한이 필요합니다. 관리자에게 문의하세요.
         </p>
         <form action={signOut}>
           <button className="text-small text-accent underline">로그아웃</button>
@@ -112,6 +112,8 @@ export default async function CustomerDetailPage({
         tradeStatus={tradeStatusOf(counts)}
         kpiCells={kpiCells}
         canCreateServiceRequest={can(access.permissions, "service_requests.create")}
+        canEdit={can(access.permissions, "customers.edit")}
+        canQuote={can(access.permissions, "quotes.write")}
       />
 
       {/* 2단 그리드(330px + 1fr). 모바일 1단 스택: 주 연락처 → 거래 활동 → 나머지 정보 카드. */}
@@ -127,6 +129,8 @@ export default async function CustomerDetailPage({
             serviceRequests={history.service_requests}
             supplyRequests={history.supply_requests}
             counts={counts}
+            canEdit={can(access.permissions, "customers.edit")}
+            canQuote={can(access.permissions, "quotes.write")}
           />
         </div>
         <div className="flex flex-col gap-4 lg:col-start-1 lg:row-start-2">

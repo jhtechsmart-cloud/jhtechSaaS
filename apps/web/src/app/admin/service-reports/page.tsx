@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requireServiceReportsRead } from "@/lib/auth/guard";
 import { adminKpisAction, adminListReportsAction, adminTabCountsAction } from "@/lib/service-reports/admin-actions";
 import { canResolveFollow, defaultTabFor, isReportTabKey } from "@/lib/service-reports/report-tabs";
@@ -38,7 +39,12 @@ export default async function ServiceReportsPage({
       <div>
         <h1 className="text-h1 font-semibold text-text">서비스 리포트</h1>
         <p className="mt-0.5 text-small text-muted">
-          현장 A/S 결과 보고서 — 작성은 현장 콘솔(as.jhtech.co.kr)에서 · 결재(승인·완료)는 상세에서
+          {/* as.jhtech.co.kr은 DNS 미연결(추후) — 지금 실제로 열리는 /field로 안내·링크 */}
+          현장 A/S 결과 보고서 — 작성은{" "}
+          <Link href="/field" className="text-accent underline">
+            현장 콘솔
+          </Link>
+          에서 · 결재(승인·완료)는 상세에서
           {counts ? ` · 전체 ${counts.all.toLocaleString("ko-KR")}건` : ""}
         </p>
       </div>

@@ -219,6 +219,8 @@ test.describe.serial("데모예약 E2E", () => {
     await page.getByRole("button", { name: "16:00", exact: true }).click();
     await page.getByRole("button", { name: /수정 저장/ }).click();
     await page.waitForURL(new RegExp(`/admin/demo-reservations\\?date=${DATE}`), { timeout: 15_000 });
+    // 수정 저장 안내는 '수정되었습니다'(이전엔 '등록되었습니다'로 잘못 표시)
+    await expect(page.getByText("예약이 수정되었습니다")).toBeVisible();
 
     // 4) 16:00–17:00으로 이동, 11:00 사라짐
     await expect(page.getByText("16:00–17:00 (60분)")).toBeVisible();

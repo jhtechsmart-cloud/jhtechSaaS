@@ -35,6 +35,8 @@ export function CustomerHeader({
   tradeStatus,
   kpiCells,
   canCreateServiceRequest = false,
+  canEdit = true,
+  canQuote = true,
 }: {
   id: string;
   name: string;
@@ -45,6 +47,8 @@ export function CustomerHeader({
   tradeStatus: "거래중" | "신규";
   kpiCells: KpiCell[];
   canCreateServiceRequest?: boolean; // #281 A/S 대행 접수 권한(service_requests.create)
+  canEdit?: boolean; // 고객 등록·수정(customers.edit) — 없으면 조회 전용(전체조회만)이라 [수정] 숨김
+  canQuote?: boolean; // 견적서 작성(quotes.write) — 없으면 [견적 작성] 숨김
 }) {
   return (
     <Card className="gap-0 overflow-hidden py-0 shadow-card">
@@ -80,10 +84,12 @@ export function CustomerHeader({
               A/S 접수
             </Link>
           )}
-          <Link href={`/admin/quotes/new?company=${id}`} className={buttonVariants({ variant: "outline" })}>
-            견적 작성
-          </Link>
-          <Link href={`/admin/customers/${id}/edit`} className={buttonVariants()}>수정</Link>
+          {canQuote && (
+            <Link href={`/admin/quotes/new?company=${id}`} className={buttonVariants({ variant: "outline" })}>
+              견적 작성
+            </Link>
+          )}
+          {canEdit && <Link href={`/admin/customers/${id}/edit`} className={buttonVariants()}>수정</Link>}
         </div>
       </div>
       <CustomerKpiStrip cells={kpiCells} />

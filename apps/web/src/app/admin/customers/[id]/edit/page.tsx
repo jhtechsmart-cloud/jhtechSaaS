@@ -1,3 +1,4 @@
+import { can } from "@jhtechsaas/shared";
 import { notFound } from "next/navigation";
 import { requireCustomersEdit } from "@/lib/auth/guard";
 import { getCompany, listAssignableStaff } from "@/lib/customers/queries";
@@ -103,6 +104,7 @@ export default async function EditCustomerPage({
         catalog={catalog}
         company={companyValues}
         registered={registered}
+        canDelete={can(access.permissions, "customers.delete")}
       />
     </section>
   );

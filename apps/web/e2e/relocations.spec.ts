@@ -67,6 +67,7 @@ test("대시보드 [이전 등록] → 등록 → 캘린더 반출~반입 표시
   // 칩 클릭 → 상세 → 이전 취소
   await page.getByRole("link", { name: `${CO} 반입` }).click();
   await page.waitForURL(/\/admin\/relocations\/[0-9a-f-]{36}$/);
+  page.once("dialog", (d) => void d.accept()); // 취소 확인 창
   await page.getByRole("button", { name: "이전 취소" }).click();
   await expect(page.getByTestId("relocation-status")).toHaveText("취소", { timeout: 15_000 });
 

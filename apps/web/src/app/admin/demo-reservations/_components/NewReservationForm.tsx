@@ -207,7 +207,7 @@ export function NewReservationForm({
         ? await updateDemoReservation(editingId, parsed.data)
         : await createDemoReservation(parsed.data);
       if (result.status === "ok") {
-        sessionStorage.setItem("jh-demo-saved", "1");
+        sessionStorage.setItem("jh-demo-saved", editingId ? "updated" : "1");
         router.push(`/admin/demo-reservations?date=${result.date}`);
         return;
       }

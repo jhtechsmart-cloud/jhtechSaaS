@@ -201,6 +201,20 @@ export function SupplyRequestForm({ policyBody }: { policyBody: string }) {
         </div>
       )}
 
+      {/* 소모품 목록 조회 실패(서버 오류) — 안내 없이 빈 화면이 되던 문제. 다시 시도로 회복. */}
+      {status === "found" && !loadingItems && data === null && (
+        <div role="alert" className="rounded-md border border-border bg-coral-soft px-4 py-6 text-center text-small text-coral-text">
+          <p>소모품 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</p>
+          <button type="button" onClick={() => void onLookup()} className="mt-2 font-medium underline">
+            다시 시도
+          </button>
+          <p className="mt-1 text-muted">
+            계속 안 되면 담당자에게 문의해 주세요:{" "}
+            <a href={`tel:${SUPPORT_PHONE}`} className="font-mono text-accent hover:underline">{SUPPORT_PHONE}</a>
+          </p>
+        </div>
+      )}
+
       {status === "found" && loadingItems && (
         <div className="h-24 animate-pulse rounded-md border border-border bg-surface-2" aria-label="소모품 불러오는 중" />
       )}

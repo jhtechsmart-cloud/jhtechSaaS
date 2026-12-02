@@ -231,7 +231,7 @@ export async function setUserApprovalStamp(userId: string, path: string): Promis
   const meta = readImageMeta(buf);
   if (!meta) return reject("이미지 파일이 아닙니다 — PNG·JPG·WEBP 원본을 올려 주세요");
   if (meta.width < 100 || meta.height < 100) {
-    return reject(`직인이 너무 작습니다(${meta.width}×${meta.height}) — 300px 이상 권장`);
+    return reject(`직인이 너무 작습니다(${meta.width}×${meta.height}) — 가로·세로 100px 이상이어야 합니다(300px 이상 권장)`);
   }
 
   const { data, error } = await supabase.from("profiles").update({ approval_stamp_path: path }).eq("id", userId).select("id");

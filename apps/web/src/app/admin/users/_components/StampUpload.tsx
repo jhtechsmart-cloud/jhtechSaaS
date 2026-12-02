@@ -56,7 +56,7 @@ export function StampUpload({
     <div className="flex flex-col gap-2 rounded-md border border-border bg-surface p-4" data-testid="stamp-upload">
       <span className="text-body font-semibold text-text">결재 직인·서명 이미지</span>
       <span className="text-micro text-muted">
-        서비스 리포트 승인 시 PDF 결재 박스(본부장 칸)에 찍힙니다. PNG 투명 배경 권장, 가로세로 3:2~1:1, 최소 300px, 2MB 이하.
+        서비스 리포트 승인 시 PDF 결재 박스(본부장 칸)에 찍힙니다. PNG 투명 배경 권장, 가로세로 3:2~1:1, 최소 100px(선명하게 찍히려면 300px 이상 권장), 2MB 이하.
         교체·삭제해도 이미 승인된 문서는 바뀌지 않습니다(승인 시점 파일을 그대로 참조).
       </span>
       {needsStamp && !preview && (
