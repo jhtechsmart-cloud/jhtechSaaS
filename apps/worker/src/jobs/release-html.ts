@@ -1,4 +1,4 @@
-import { RELEASE_OPTIONS, type ReleaseOrderDetails } from "@jhtechsaas/shared";
+import { RELEASE_OPTIONS, checkItemsWithExtras, type ReleaseOrderDetails } from "@jhtechsaas/shared";
 
 // 장비출고의뢰서 PDF용 HTML 조립(순수 함수). 표(2열) 양식 — 섹션 타이틀은 하단 파인 밑줄,
 // 본문은 항목 박스 없이 표로 정렬. 영업담당자는 고객정보 제목 우측에 표기.
@@ -72,6 +72,12 @@ export function renderReleaseHtml(d: ReleaseHtmlData): string {
   const doorVal = `${txt(s.doorType)}${s.doorSize?.trim() ? " · 크기 " + esc(s.doorSize) : ""}`;
   const blowerVal = `${chk(s.blower.install ? "설치" : "미설치", s.blower.install)}${s.blower.note?.trim() ? " " + esc(s.blower.note) : ""}`;
   const compVal = `${chk(s.compressor.install ? "설치" : "미설치", s.compressor.install)}${s.compressor.note?.trim() ? " " + esc(s.compressor.note) : ""}`;
+  const dryerVal = `${chk(s.dryer.install ? "설치" : "미설치", s.dryer.install)}${s.dryer.note?.trim() ? " " + esc(s.dryer.note) : ""}`;
+  // 링블로워 설치 칸은 2026-11-19 이후 폼에서 제거 — 옛 문서에 값이 있을 때만 건조기 옆에 그대로 출력(행 수 불변 = 1장 유지).
+  const hasLegacyBlower = s.blower.install || Boolean(s.blower.note?.trim());
+  const dryerRow = hasLegacyBlower
+    ? `<tr><th>건조기</th><td>${dryerVal}</td><th>링블로워</th><td>${blowerVal}</td></tr>`
+    : `<tr><th>건조기</th><td colspan="3">${dryerVal}</td></tr>`;
 
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>
   @font-face{ font-family:'KR'; src:url(${d.fontDataUri}); font-weight:400 700; }
@@ -139,9 +145,9 @@ export function renderReleaseHtml(d: ReleaseHtmlData): string {
     <div class="sec-head"><span class="bar"></span><h2>기본 준비사항 체크</h2></div>
     <table class="prep">
       <tr><th>운송차량</th><td colspan="3">${chips(RELEASE_OPTIONS.transport, prep.transport)}${prepNote(prep.transportNote)}</td></tr>
-      <tr><th>전기 관련 사전준비</th><td colspan="3">${chips(RELEASE_OPTIONS.electrical, prep.electrical)}${prepNote(prep.electricalNote)}</td></tr>
+      <tr><th>전기 관련 사전준비</th><td colspan="3">${chips(checkItemsWithExtras(RELEASE_OPTIONS.electrical, prep.electrical), prep.electrical)}${prepNote(prep.electricalNote)}</td></tr>
       <tr><th>입고 관련 준비물</th><td colspan="3">${chips(RELEASE_OPTIONS.inboundItems, prep.inboundItems)}${prepNote(prep.inboundNote)}</td></tr>
-      <tr><th>기타 준비물</th><td colspan="3">${chips(RELEASE_OPTIONS.otherPrep, prep.otherPrep)}${prepNote(prep.otherPrepNote)}</td></tr>
+      <tr><th>기타 준비물</th><td colspan="3">${chips(checkItemsWithExtras(RELEASE_OPTIONS.otherPrep, prep.otherPrep), prep.otherPrep)}${prepNote(prep.otherPrepNote)}</td></tr>
     </table>
   </div>
 
@@ -150,8 +156,8 @@ export function renderReleaseHtml(d: ReleaseHtmlData): string {
     <table>
       <tr><th>장비 입고계획</th><td colspan="3">${txt(s.inboundPlan)}</td></tr>
       <tr><th>출입문</th><td>${doorVal}</td><th>전원 연결</th><td>${txt(s.power)}</td></tr>
-      <tr><th>주차</th><td>${txt(s.parking)}</td><th>링블로워</th><td>${blowerVal}</td></tr>
-      <tr><th>컴프레서</th><td colspan="3">${compVal}</td></tr>
+      <tr><th>주차</th><td>${txt(s.parking)}</td><th>컴프레서</th><td>${compVal}</td></tr>
+      ${dryerRow}
     </table>
   </div>
 

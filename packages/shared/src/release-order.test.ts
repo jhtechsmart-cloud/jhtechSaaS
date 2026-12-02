@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { ReleaseOrderDetailsSchema, buildReleaseOrderPrefill } from "./release-order";
+import {
+  RELEASE_OPTIONS,
+  ReleaseOrderDetailsSchema,
+  addCustomCheckItem,
+  buildReleaseOrderPrefill,
+  checkItemsWithExtras,
+} from "./release-order";
 
 describe("ReleaseOrderDetailsSchema", () => {
   it("빈 객체도 기본 구조로 채워진다", () => {
@@ -114,5 +120,28 @@ describe("buildReleaseOrderPrefill 본사/설치 주소", () => {
     });
     expect(r.hq_address).toBe("의뢰주소");
     expect(r.install_address).toBe("의뢰주소");
+  });
+});
+
+// 2026-11-19 미팅 반영 — 고정 항목 정리 + '기타 준비물'·'전기 관련' 직접 추가 입력.
+describe("출고의뢰서 항목 정리(2026-11-19)", () => {
+  it("에어라인(8mm)은 기타 준비물 고정 항목에서 빠진다", () => {
+    expect(RELEASE_OPTIONS.otherPrep).not.toContain("에어라인(8mm)");
+  });
+  it("건조기 설치 토글 — 기본 미설치, 값 보존", () => {
+    expect(ReleaseOrderDetailsSchema.parse({}).site.dryer).toEqual({ install: false, note: "" });
+    expect(ReleaseOrderDetailsSchema.parse({ site: { dryer: { install: true, note: "1대" } } }).site.dryer.install).toBe(true);
+  });
+  it("checkItemsWithExtras: 고정 항목 뒤에 직접 추가·옛 항목을 순서대로 붙인다(중복 없음)", () => {
+    expect(checkItemsWithExtras(["케이블", "차단기"], ["차단기", "발전기", "케이블", "발전기"])).toEqual([
+      "케이블",
+      "차단기",
+      "발전기",
+    ]);
+  });
+  it("addCustomCheckItem: 앞뒤 공백 제거, 빈 값·중복은 그대로", () => {
+    expect(addCustomCheckItem(["케이블"], "  발전기 ")).toEqual(["케이블", "발전기"]);
+    expect(addCustomCheckItem(["케이블"], "   ")).toEqual(["케이블"]);
+    expect(addCustomCheckItem(["케이블"], "케이블")).toEqual(["케이블"]);
   });
 });

@@ -119,6 +119,18 @@ test.describe.serial("출고의뢰서 작성 E2E", () => {
     await page.getByLabel("운송차량 특이사항").fill("지게차 필요");
     await page.getByLabel("전기 관련 사전준비 특이사항").fill("380V 분전반 확인");
 
+    // 3-c) 2026-11-19 미팅 반영: 전기·기타 준비물 직접 추가 / 에어라인·링블로워 설치 제거 / 건조기 설치 추가
+    await expect(page.getByRole("button", { name: "에어라인(8mm)" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "링블로워 설치" })).toHaveCount(0);
+    await page.getByLabel("전기 관련 사전준비 직접 추가").fill("발전기 대여");
+    await page.getByLabel("전기 관련 사전준비 직접 추가").press("Enter");
+    await page.getByLabel("기타 준비물 직접 추가").fill("소화기");
+    await page.getByRole("button", { name: "추가", exact: true }).last().click();
+    await expect(page.getByRole("button", { name: "발전기 대여" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "소화기" })).toBeVisible();
+    await page.getByRole("button", { name: "건조기 설치" }).click();
+    await page.getByLabel("건조기 설치 메모").fill("에어드라이어 1대");
+
     // 4) 임시저장 → 안내(버튼 옆 피드백)
     await page.getByTestId("release-save").click();
     await expect(page.getByTestId("release-feedback")).toContainText("임시저장", { timeout: 15_000 });
@@ -127,6 +139,9 @@ test.describe.serial("출고의뢰서 작성 E2E", () => {
     await page.goto(`/admin/applications/${appId}/release-order`);
     await expect(page.getByLabel("운송차량 특이사항")).toHaveValue("지게차 필요");
     await expect(page.getByLabel("전기 관련 사전준비 특이사항")).toHaveValue("380V 분전반 확인");
+    await expect(page.getByRole("button", { name: "발전기 대여" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "소화기" })).toBeVisible();
+    await expect(page.getByLabel("건조기 설치 메모")).toHaveValue("에어드라이어 1대");
 
     // 5) 발행 + PDF 생성 → 의뢰 상세로 복귀
     await page.getByTestId("release-issue").click();
