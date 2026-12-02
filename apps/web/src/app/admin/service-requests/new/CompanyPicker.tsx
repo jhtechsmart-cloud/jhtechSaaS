@@ -12,8 +12,13 @@ export function CompanyPicker({
   onSelect,
   autoFocus,
   onNewCustomerClick,
+  search = searchCompaniesForPicker,
+  newCustomerHref = NEW_CUSTOMER_HREF,
 }: {
   onSelect: (company: PickerCompany) => void;
+  // 검색 액션·고객 등록 링크 교체용(이전 일정 등 다른 권한 화면에서 재사용). 기본 = A/S 대행 접수.
+  search?: (q: string) => Promise<PickerCompany[]>;
+  newCustomerHref?: string;
   autoFocus?: boolean;
   onNewCustomerClick?: () => void; // "고객 등록"으로 이탈 직전(증상 초안 보존용)
 }) {
@@ -31,7 +36,7 @@ export function CompanyPicker({
     if (query.length < 2) return;
     const my = ++seq.current;
     const t = setTimeout(async () => {
-      const res = await searchCompaniesForPicker(query);
+      const res = await search(query);
       if (my !== seq.current) return;
       setItems(res);
       setActive(0);
@@ -39,7 +44,7 @@ export function CompanyPicker({
       setOpen(true);
     }, 250);
     return () => clearTimeout(t);
-  }, [q]);
+  }, [q, search]);
 
   function onInput(value: string) {
     setQ(value);
@@ -147,7 +152,7 @@ export function CompanyPicker({
         <div className="absolute z-20 mt-1 w-full rounded-md border border-border bg-surface p-3 text-small text-muted shadow-card">
           &lsquo;{query}&rsquo; 담당 고객 없음 — 내 담당 고객만 검색됩니다 ·{" "}
           <Link
-            href={NEW_CUSTOMER_HREF}
+            href={newCustomerHref}
             className="font-medium text-accent hover:underline"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => onNewCustomerClick?.()}

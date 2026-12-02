@@ -6,19 +6,20 @@ import { APPLICATION_STATUSES } from "@/lib/application-status";
 import type { ApplicationStatus } from "@/lib/customers/history";
 import { CLOSE_HOUR, OPEN_HOUR } from "@/lib/demo-reservations/constants";
 
-/** 캘린더 이벤트 5종 — 견적(파인)·A/S(코랄)·소모품(라임)·데모(보라)·납품(파랑). */
-export type CalendarEventType = "quote" | "service" | "supply" | "demo" | "delivery";
+/** 캘린더 이벤트 6종 — 견적(파인)·A/S(코랄)·소모품(라임)·데모(보라)·납품(파랑)·이전(앰버). */
+export type CalendarEventType = "quote" | "service" | "supply" | "demo" | "delivery" | "relocation";
 
 /** 대시보드 캘린더 숨김 항목 영속 쿠키 이름(서버 읽기·클라 쓰기 단일 출처). */
 export const CALENDAR_HIDDEN_COOKIE = "jh.dashCalHidden";
 
-/** 캘린더 이벤트 5종의 정규 순서 — 범례 표시·숨김 쿠키 직렬화에 공용. */
+/** 캘린더 이벤트 6종의 정규 순서 — 범례 표시·숨김 쿠키 직렬화에 공용. */
 export const CALENDAR_EVENT_TYPES: readonly CalendarEventType[] = [
   "quote",
   "service",
   "supply",
   "demo",
   "delivery",
+  "relocation",
 ];
 
 function isCalendarEventType(s: string): s is CalendarEventType {
