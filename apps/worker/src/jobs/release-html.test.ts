@@ -108,6 +108,39 @@ describe("renderReleaseHtml", () => {
     expect(html).toMatch(/chk on[\s\S]*윙바디/);
   });
 
+  // 2026-11-19 미팅 반영: 링블로워 설치 칸 제거·건조기 설치 추가·전기/기타 준비물 직접 추가 항목.
+  it("새 문서: 링블로워 설치 칸 없음, 건조기 설치 칸 있음", () => {
+    const html = renderReleaseHtml(
+      make({ details: ReleaseOrderDetailsSchema.parse({ site: { dryer: { install: true, note: "에어드라이어 1대" } } }) }),
+    );
+    expect(html).not.toContain("<th>링블로워</th>");
+    expect(html).toContain("<th>건조기</th>");
+    expect(html).toContain("에어드라이어 1대");
+  });
+
+  it("옛 문서: 링블로워 설치가 체크돼 있으면 그대로 보여준다", () => {
+    const html = renderReleaseHtml(make()); // 기본 make()는 blower 설치·'기본장착'
+    expect(html).toContain("<th>링블로워</th>");
+  });
+
+  it("전기 관련·기타 준비물의 직접 추가 항목과 옛 고정 항목은 체크된 칩으로 출력", () => {
+    const html = renderReleaseHtml(
+      make({
+        details: ReleaseOrderDetailsSchema.parse({
+          prep: { electrical: ["케이블", "발전기 대여"], otherPrep: ["에어라인(8mm)", "소화기"] },
+        }),
+      }),
+    );
+    expect(html).toMatch(/chk on"><span class="box">✓<\/span>발전기 대여/);
+    expect(html).toMatch(/chk on"><span class="box">✓<\/span>소화기/);
+    expect(html).toMatch(/chk on"><span class="box">✓<\/span>에어라인\(8mm\)/); // 옛 문서 보존
+  });
+
+  it("에어라인(8mm)은 새 문서에서 고정 칩으로 나오지 않는다", () => {
+    const html = renderReleaseHtml(make());
+    expect(html).not.toContain("에어라인(8mm)");
+  });
+
   it("준비사항 박스별 특이사항 — 값 있을 때만 체크칩 아래 출력", () => {
     const withNotes = renderReleaseHtml(
       make({

@@ -13,8 +13,26 @@ export const RELEASE_OPTIONS = {
   transport: ["1톤 리프트 화물차", "윙바디", "카고"],
   electrical: ["케이블", "예비 멀티탭 10m", "컴퓨터용 3구+", "차단기"],
   inboundItems: ["도비바퀴", "자키", "침목", "나무", "랩핑테이프", "리프트", "밧줄"],
-  otherPrep: ["회사명판·로고·안전표시", "에어라인(8mm)"],
+  // 에어라인(8mm)은 2026-11-19 미팅에서 고정 항목 제외(필요하면 직접 추가). 옛 문서의 체크값은 그대로 출력된다.
+  otherPrep: ["회사명판·로고·안전표시"],
 } as const;
+
+// 직접 추가 입력을 허용하는 준비사항 박스(2026-11-19 미팅: '전기 관련'·'기타 준비물'만 — 나머지는 고정 항목 유지).
+// 직접 추가한 항목은 별도 필드 없이 같은 선택 배열에 저장된다(추가 = 체크된 상태).
+
+// 화면·PDF에 그릴 체크 항목 = 고정 항목 + (고정 항목에 없는 선택값: 직접 추가분·고정에서 빠진 옛 항목) 순서대로, 중복 없이.
+export function checkItemsWithExtras(options: readonly string[], selected: readonly string[]): string[] {
+  const out: string[] = [...options];
+  for (const v of selected) if (!out.includes(v)) out.push(v);
+  return out;
+}
+
+// 직접 추가 입력 — 앞뒤 공백 제거, 빈 값·이미 있는 항목이면 그대로.
+export function addCustomCheckItem(selected: readonly string[], raw: string): string[] {
+  const v = raw.trim();
+  if (!v || selected.includes(v)) return [...selected];
+  return [...selected, v];
+}
 
 const PrinterDetail = z.object({
   rip: z.string().default(""), // 제공 RIP(토파즈/포토프린트/오닉스/기타)
@@ -65,8 +83,11 @@ const SiteDetail = z.object({
   power: z.string().default(""),
   parking: z.string().default(""),
   // 함수형 default → 중첩 기본값(install/note)까지 채워진다(Zod는 리터럴 default를 재파싱하지 않음).
+  // 링블로워 설치는 2026-11-19 미팅에서 폼에서 제거(장비와 함께 들어감). 옛 문서 표시용으로 필드만 유지.
   blower: InstallToggle.default(() => InstallToggle.parse({})),
   compressor: InstallToggle.default(() => InstallToggle.parse({})),
+  dryer: InstallToggle.default(() => InstallToggle.parse({})), // 건조기(에어드라이어) 설치 — 컴프레서 옆
+
 });
 
 export const ReleaseOrderDetailsSchema = z.object({

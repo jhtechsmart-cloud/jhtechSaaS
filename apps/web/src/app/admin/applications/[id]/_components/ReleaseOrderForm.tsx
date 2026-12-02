@@ -1,6 +1,6 @@
 "use client";
 import { useState, useTransition } from "react";
-import type { ReleaseOrderDetails } from "@jhtechsaas/shared";
+import { addCustomCheckItem, checkItemsWithExtras, type ReleaseOrderDetails } from "@jhtechsaas/shared";
 import { RELEASE_OPTIONS, normalizeDetailsForKind, toggleArrayValue } from "@/lib/release-orders/form";
 import { deriveSameAsHq } from "@/lib/customers/install-address";
 import { getReleaseOrderVersionPdfUrl, issueReleaseOrderAction, saveReleaseOrderAction } from "@/lib/release-orders/actions";
@@ -40,6 +40,26 @@ function Check({ on, label, onClick, disabled }: { on: boolean; label: string; o
   );
 }
 
+// 설치 토글 박스(체크 + 메모 한 줄) — 컴프레서·건조기(·옛 문서의 링블로워).
+function InstallBox({
+  label,
+  value,
+  onChange,
+  disabled,
+}: {
+  label: string;
+  value: { install: boolean; note: string };
+  onChange: (v: { install: boolean; note: string }) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <div className="rounded-xl border border-border bg-surface p-3">
+      <Check on={value.install} label={label} disabled={disabled} onClick={() => onChange({ ...value, install: !value.install })} />
+      <input aria-label={`${label} 메모`} value={value.note} disabled={disabled} onChange={(e) => onChange({ ...value, note: e.target.value })} placeholder="메모" className="mt-2 w-full rounded-full border border-border bg-surface px-3 py-1.5 text-small outline-none focus:border-accent-ring disabled:opacity-50" />
+    </div>
+  );
+}
+
 // 체크박스 그룹(고정 항목 → details 배열 토글).
 // note를 주면 박스 맨 아래에 특이사항 한 줄 입력이 붙는다(mt-auto로 하단 고정 —
 // 부모 grid의 auto-rows-fr과 함께 4박스 등높이 + 특이사항 줄맞춤).
@@ -51,6 +71,7 @@ function CheckGroup({
   disabled,
   auto,
   note,
+  onAdd,
 }: {
   label: string;
   options: readonly string[];
@@ -59,7 +80,15 @@ function CheckGroup({
   disabled?: boolean;
   auto?: boolean;
   note?: { value: string; onChange: (v: string) => void };
+  // 직접 추가 입력(전기 관련·기타 준비물만) — 추가한 항목은 체크된 칩으로 붙고, 체크 해제하면 사라진다.
+  onAdd?: (v: string) => void;
 }) {
+  const [draft, setDraft] = useState("");
+  const submitDraft = () => {
+    if (!onAdd || !draft.trim()) return;
+    onAdd(draft);
+    setDraft("");
+  };
   return (
     <div className={`flex h-full flex-col rounded-xl border border-border p-3 ${auto ? "bg-mint/40" : "bg-surface"}`}>
       <div className="mb-2 text-small font-semibold text-text">
@@ -67,10 +96,35 @@ function CheckGroup({
         {auto && <span className="ml-1.5 rounded-full bg-mint px-1.5 py-0.5 text-micro font-semibold text-accent">설문 연동</span>}
       </div>
       <div className="flex flex-wrap gap-2">
-        {options.map((o) => (
+        {checkItemsWithExtras(options, selected).map((o) => (
           <Check key={o} on={selected.includes(o)} label={o} onClick={() => onToggle(o)} disabled={disabled} />
         ))}
       </div>
+      {onAdd && !disabled && (
+        <div className="flex items-center gap-1.5 pt-2">
+          <input
+            aria-label={`${label} 직접 추가`}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                submitDraft();
+              }
+            }}
+            maxLength={50}
+            placeholder="항목 직접 추가"
+            className="w-full rounded-full border border-dashed border-border bg-surface px-3 py-1.5 text-small text-text outline-none focus:border-accent-ring"
+          />
+          <button
+            type="button"
+            onClick={submitDraft}
+            className="shrink-0 rounded-full border border-border px-3 py-1.5 text-small font-medium text-text hover:bg-mint-hover"
+          >
+            추가
+          </button>
+        </div>
+      )}
       {note && (
         <div className="mt-auto flex items-center gap-1.5 pt-2.5">
           <span className="shrink-0 text-micro font-semibold text-muted">특이사항</span>
@@ -361,9 +415,9 @@ export function ReleaseOrderForm({
         <SectionHead title="기본 준비사항 체크" />
         <div className="grid grid-cols-1 gap-3 sm:auto-rows-fr sm:grid-cols-2">
           <CheckGroup label="운송차량" options={RELEASE_OPTIONS.transport} selected={details.prep.transport} disabled={locked} onToggle={(v) => setPrep({ transport: toggleArrayValue(details.prep.transport, v) })} note={{ value: details.prep.transportNote, onChange: (v) => setPrep({ transportNote: v }) }} />
-          <CheckGroup label="전기 관련 사전준비" auto options={RELEASE_OPTIONS.electrical} selected={details.prep.electrical} disabled={locked} onToggle={(v) => setPrep({ electrical: toggleArrayValue(details.prep.electrical, v) })} note={{ value: details.prep.electricalNote, onChange: (v) => setPrep({ electricalNote: v }) }} />
+          <CheckGroup label="전기 관련 사전준비" auto options={RELEASE_OPTIONS.electrical} selected={details.prep.electrical} disabled={locked} onToggle={(v) => setPrep({ electrical: toggleArrayValue(details.prep.electrical, v) })} note={{ value: details.prep.electricalNote, onChange: (v) => setPrep({ electricalNote: v }) }} onAdd={(v) => setPrep({ electrical: addCustomCheckItem(details.prep.electrical, v) })} />
           <CheckGroup label="입고 관련 준비물" options={RELEASE_OPTIONS.inboundItems} selected={details.prep.inboundItems} disabled={locked} onToggle={(v) => setPrep({ inboundItems: toggleArrayValue(details.prep.inboundItems, v) })} note={{ value: details.prep.inboundNote, onChange: (v) => setPrep({ inboundNote: v }) }} />
-          <CheckGroup label="기타 준비물" options={RELEASE_OPTIONS.otherPrep} selected={details.prep.otherPrep} disabled={locked} onToggle={(v) => setPrep({ otherPrep: toggleArrayValue(details.prep.otherPrep, v) })} note={{ value: details.prep.otherPrepNote, onChange: (v) => setPrep({ otherPrepNote: v }) }} />
+          <CheckGroup label="기타 준비물" options={RELEASE_OPTIONS.otherPrep} selected={details.prep.otherPrep} disabled={locked} onToggle={(v) => setPrep({ otherPrep: toggleArrayValue(details.prep.otherPrep, v) })} note={{ value: details.prep.otherPrepNote, onChange: (v) => setPrep({ otherPrepNote: v }) }} onAdd={(v) => setPrep({ otherPrep: addCustomCheckItem(details.prep.otherPrep, v) })} />
         </div>
       </section>
 
@@ -376,14 +430,12 @@ export function ReleaseOrderForm({
           <TextField label="출입문 크기" value={details.site.doorSize} disabled={locked} onChange={(v) => setSite({ doorSize: v })} />
           <TextField label="전원 연결" value={details.site.power} disabled={locked} onChange={(v) => setSite({ power: v })} />
           <TextField label="주차" value={details.site.parking} disabled={locked} onChange={(v) => setSite({ parking: v })} />
-          <div className="rounded-xl border border-border bg-surface p-3">
-            <Check on={details.site.blower.install} label="링블로워 설치" disabled={locked} onClick={() => setSite({ blower: { ...details.site.blower, install: !details.site.blower.install } })} />
-            <input value={details.site.blower.note} disabled={locked} onChange={(e) => setSite({ blower: { ...details.site.blower, note: e.target.value } })} placeholder="메모" className="mt-2 w-full rounded-full border border-border bg-surface px-3 py-1.5 text-small outline-none focus:border-accent-ring disabled:opacity-50" />
-          </div>
-          <div className="rounded-xl border border-border bg-surface p-3">
-            <Check on={details.site.compressor.install} label="컴프레서 설치" disabled={locked} onClick={() => setSite({ compressor: { ...details.site.compressor, install: !details.site.compressor.install } })} />
-            <input value={details.site.compressor.note} disabled={locked} onChange={(e) => setSite({ compressor: { ...details.site.compressor, note: e.target.value } })} placeholder="메모" className="mt-2 w-full rounded-full border border-border bg-surface px-3 py-1.5 text-small outline-none focus:border-accent-ring disabled:opacity-50" />
-          </div>
+          {/* 링블로워 설치는 2026-11-19 미팅에서 제거(장비와 함께 들어감) — 옛 문서에 값이 있을 때만 남겨 보여준다. */}
+          {(details.site.blower.install || details.site.blower.note.trim() !== "") && (
+            <InstallBox label="링블로워 설치" value={details.site.blower} disabled={locked} onChange={(v) => setSite({ blower: v })} />
+          )}
+          <InstallBox label="컴프레서 설치" value={details.site.compressor} disabled={locked} onChange={(v) => setSite({ compressor: v })} />
+          <InstallBox label="건조기 설치" value={details.site.dryer} disabled={locked} onChange={(v) => setSite({ dryer: v })} />
         </div>
       </section>
 
