@@ -17,12 +17,12 @@ import { deriveSameAsHq } from "@/lib/customers/install-address";
 import { maskBizNoTyping, maskPhoneTyping } from "@/lib/customers/input-mask";
 import type { CustomerActionResult, DuplicateHit } from "@/lib/customers/actions";
 import type { Equipment } from "@jhtechsaas/shared";
+import type { StaffOption } from "@/lib/users/staff-groups";
+import { StaffOptions } from "@/components/StaffOptions";
 import { CompanyEquipmentEditor } from "./CompanyEquipmentEditor";
 import { FormSectionCard } from "./FormSectionCard";
 import { StickyFormFooter } from "./StickyFormFooter";
 
-// 담당자 선택용 간소 타입
-type StaffItem = { id: string; name: string };
 // 카탈로그(active 장비만)
 type CatalogItem = Pick<Equipment, "id" | "name" | "model">;
 
@@ -37,7 +37,7 @@ type Props =
       mode: "create";
       id: string;
       onSubmit: CustomerAction;
-      staff: StaffItem[];
+      staff: StaffOption[];
       catalog: CatalogItem[];
       registered?: never;
       company?: never;
@@ -47,7 +47,7 @@ type Props =
       mode: "edit";
       id: string;
       onSubmit: CustomerAction;
-      staff: StaffItem[];
+      staff: StaffOption[];
       catalog: CatalogItem[];
       registered?: "new" | "existing" | null;
       // edit 모드: 초기값 포함
@@ -445,9 +445,7 @@ export function CompanyForm(props: Props) {
                 <Field label="담당영업" error={errors.assignee_id?.message} dirty={!!dirtyFields.assignee_id}>
                   <select {...register("assignee_id")} className={inputCls(!!dirtyFields.assignee_id)}>
                     <option value="">미배정</option>
-                    {props.staff.map((s) => (
-                      <option key={s.id} value={s.id}>{s.name}</option>
-                    ))}
+                    <StaffOptions staff={props.staff} />
                   </select>
                 </Field>
               </div>

@@ -6,7 +6,6 @@ import type { Equipment } from "@jhtechsaas/shared";
 import { NewCustomerClient } from "./NewCustomerClient";
 import { signOut } from "@/app/login/actions";
 
-type StaffItem = { id: string; name: string };
 type CatalogItem = Pick<Equipment, "id" | "name" | "model">;
 
 // 서버 컴포넌트 — 담당자·카탈로그 fetch 후 클라이언트 래퍼에 전달.
@@ -29,12 +28,11 @@ export default async function NewCustomerPage() {
     );
   }
 
-  const [staffRaw, equipmentAll] = await Promise.all([
+  const [staff, equipmentAll] = await Promise.all([
     listAssignableStaff(),
     listEquipment(),
   ]);
 
-  const staff: StaffItem[] = staffRaw.map((s) => ({ id: s.id, name: s.name }));
   // active 장비만 카탈로그로 제공
   const catalog: CatalogItem[] = equipmentAll
     .filter((e) => e.status === "active")

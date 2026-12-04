@@ -29,12 +29,11 @@ export default async function CustomersListPage() {
   }
 
   // 셸 보조 데이터(필터 옵션·첫사용 판단)만 서버에서 — 행 데이터는 클라(TanStack Query).
-  const [regions, staffRaw, kpi] = await Promise.all([
+  const [regions, staff, kpi] = await Promise.all([
     listCustomerRegions(),
     listAssignableStaff(),
     customerKpiCounts(),
   ]);
-  const staff = staffRaw.map((s: { id: string; name: string }) => ({ id: s.id, name: s.name }));
 
   return (
     <section className="flex flex-col gap-4">

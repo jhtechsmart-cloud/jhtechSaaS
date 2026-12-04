@@ -148,10 +148,10 @@ export async function createCustomer(
   if (!parsed.success) return { error: "입력값을 확인하세요." };
   const v = parsed.data;
 
-  // 담당자: view_all 보유자만 폼에서 지정 가능, 그 외는 본인(생성자)으로 강제.
+  // 담당자: view_all 보유자만 폼에서 지정 가능('미배정' 선택은 null 그대로), 그 외는 본인(생성자)으로 강제.
   // (안 하면 영업이 만든 고객이 미배정으로 남아 본인 스코프 SELECT에서 사라짐.)
   const canViewAll = can(access.permissions, "customers.view_all");
-  const assigneeId = canViewAll && v.assignee_id ? v.assignee_id : access.userId;
+  const assigneeId = canViewAll ? v.assignee_id || null : access.userId;
 
   const supabase = await createSupabaseServerClient();
   // 서버 최종 중복 차단(실시간 조회와 저장 사이 경합 방지). 대표 연락처 하나로 판정.
