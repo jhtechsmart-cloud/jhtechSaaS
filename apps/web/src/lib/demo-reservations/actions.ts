@@ -4,6 +4,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { isReservationConflict } from "./conflict";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import {
   requireAnyConsoleCapability,
@@ -52,7 +53,7 @@ export async function createDemoReservation(
 
   if (error) {
     // 23P01 = exclusion_violation — 같은 장비가 저장 직전 다른 예약에 먼저 들어온 레이스.
-    if (error.code === "23P01") {
+    if (isReservationConflict(error.code)) {
       return { status: "conflict", message: CONFLICT_MESSAGE };
     }
     console.error("[demo_reservations.create]", error);
@@ -99,7 +100,7 @@ export async function updateDemoReservation(
 
   if (error) {
     // 23P01 = exclusion_violation — 같은 장비가 다른 예약과 겹침.
-    if (error.code === "23P01") {
+    if (isReservationConflict(error.code)) {
       return { status: "conflict", message: CONFLICT_MESSAGE };
     }
     console.error("[demo_reservations.update]", error);

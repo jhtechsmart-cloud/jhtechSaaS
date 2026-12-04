@@ -6,21 +6,11 @@ import {
   fetchSalesLogsForCompanyAction,
 } from "@/lib/sales-logs/actions";
 import type { SalesLogItem } from "@/lib/sales-logs/queries";
+import { formatKstDateTime } from "@/lib/format/kst-datetime";
 
 // 영업일지 패널 — 업체별 내부 메모(작성·조회·삭제). 고객 상세 + 견적 작성 화면 공용.
 // companyId가 바뀌면(수기견적 고객 선택 등) 해당 업체 일지를 다시 불러온다.
 // readOnly=true면 작성·삭제 없이 조회만(견적 화면 참고용 옵션).
-function formatKst(iso: string): string {
-  try {
-    return new Date(iso).toLocaleString("ko-KR", {
-      timeZone: "Asia/Seoul",
-      year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
-    });
-  } catch {
-    return iso;
-  }
-}
-
 export function SalesLogPanel({
   companyId,
   currentUserId,
@@ -131,7 +121,7 @@ export function SalesLogPanel({
                 <li key={l.id} className="rounded-md border border-border bg-surface-2 px-3 py-2">
                   <div className="mb-1 flex items-center justify-between gap-2 text-micro text-muted">
                     <span>
-                      {l.author_name ?? "담당자"} · {formatKst(l.created_at)}
+                      {l.author_name ?? "담당자"} · {formatKstDateTime(l.created_at)}
                     </span>
                     {!readOnly && l.author_id === currentUserId && (
                       <button
