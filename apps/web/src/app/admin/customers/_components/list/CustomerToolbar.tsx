@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
+import { StaffOptions } from "@/components/StaffOptions";
+import type { StaffOption } from "@/lib/users/staff-groups";
 import { useListParams } from "./useListParams";
 
 // 툴바 — 통합 검색(300ms 디바운스 + `/` 단축키) + 지역/담당영업 Select + 필터 초기화.
@@ -9,7 +11,7 @@ export function CustomerToolbar({
   staff,
 }: {
   regions: string[];
-  staff: { id: string; name: string }[];
+  staff: StaffOption[];
 }) {
   const { params, setParams } = useListParams();
   const [q, setQ] = useState(params.q ?? "");
@@ -81,9 +83,7 @@ export function CustomerToolbar({
       >
         <option value="">담당영업 전체</option>
         <option value="none">미배정</option>
-        {staff.map((s) => (
-          <option key={s.id} value={s.id}>{s.name}</option>
-        ))}
+        <StaffOptions staff={staff} />
       </select>
       {hasFilter && (
         <button

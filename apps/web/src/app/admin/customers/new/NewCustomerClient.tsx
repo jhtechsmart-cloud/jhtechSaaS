@@ -5,8 +5,8 @@ import type { Equipment } from "@jhtechsaas/shared";
 import { CompanyForm } from "../_components/CompanyForm";
 import { ApplicationPicker } from "../_components/ApplicationPicker";
 import { createCustomer } from "@/lib/customers/actions";
+import type { StaffOption } from "@/lib/users/staff-groups";
 
-type StaffItem = { id: string; name: string };
 type CatalogItem = Pick<Equipment, "id" | "name" | "model">;
 
 // 클라이언트 래퍼 — useSearchParams로 ?mode=direct|import 읽기 + 모드 세그먼트 제어.
@@ -15,7 +15,7 @@ export function NewCustomerClient({
   staff,
   catalog,
 }: {
-  staff: StaffItem[];
+  staff: StaffOption[];
   catalog: CatalogItem[];
 }) {
   // create 모드: 진입 시 id 확정(페이지 마운트 시 고정)

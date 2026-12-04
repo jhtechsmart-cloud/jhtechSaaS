@@ -50,7 +50,7 @@ export async function getCustomerHistory(id: string): Promise<CustomerHistory> {
 // department를 주면 그 부서(profiles.department 키)로 좁힌다 — 의뢰(견적) 배정은 영업부만.
 export async function listAssignableStaff(opts?: { department?: string }) {
   const supabase = await createSupabaseServerClient();
-  let q = supabase.from("profiles").select("id,name").eq("is_active", true);
+  let q = supabase.from("profiles").select("id,name,position,department").eq("is_active", true);
   if (opts?.department) q = q.eq("department", opts.department);
   const { data } = await q.order("name");
   return data ?? [];

@@ -39,7 +39,7 @@ export default async function EditCustomerPage({
     );
   }
 
-  const [company, staffRaw, equipmentAll] = await Promise.all([
+  const [company, staff, equipmentAll] = await Promise.all([
     getCompany(id),
     listAssignableStaff(),
     listEquipment(),
@@ -48,7 +48,6 @@ export default async function EditCustomerPage({
   // 업체가 없으면 404
   if (!company) notFound();
 
-  const staff = staffRaw.map((s: { id: string; name: string }) => ({ id: s.id, name: s.name }));
   // active 장비만 카탈로그로 제공
   const catalog: Pick<Equipment, "id" | "name" | "model">[] = equipmentAll
     .filter((e) => e.status === "active")

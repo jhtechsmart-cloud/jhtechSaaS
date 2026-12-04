@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { StaffOption } from "@/lib/users/staff-groups";
 import { CustomerKpiCards } from "./CustomerKpiCards";
 import { CustomerToolbar } from "./CustomerToolbar";
 import { CustomerTable } from "./CustomerTable";
@@ -12,7 +13,7 @@ export function CustomerListShell({
   hasAnyCustomer,
 }: {
   regions: string[];
-  staff: { id: string; name: string }[];
+  staff: StaffOption[];
   hasAnyCustomer: boolean;
 }) {
   const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: 1 } } }));
