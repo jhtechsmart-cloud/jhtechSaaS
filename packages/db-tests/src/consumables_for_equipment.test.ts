@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import type { Client } from "pg";
-import { asAnon, asPostgres, asUser, inRollbackTx, makeClient, seedAuthUser, UID } from "./helpers";
+import { asPostgres, asUser, inRollbackTx, makeClient, seedAuthUser, UID } from "./helpers";
 
 let c: Client;
 beforeAll(async () => { c = await makeClient(); });
@@ -90,9 +90,12 @@ describe("consumables_for_equipment — 대분류 커버·소분류·단독대�
     });
   });
   test("anon 호출 불가", async () => {
-    await inRollbackTx(c, async () => {
-      await seed(); await asAnon(c);
-      await expect(c.query("select * from public.consumables_for_equipment($1)", [EQ_UV])).rejects.toThrow(/permission denied/);
-    });
+    // 실제 호출하지 않고 권한만 조회 — 로컬 Postgres는 회수된 함수를 직접 호출하면 비정상 종료된다.
+    await asPostgres(c);
+    const r = await c.query(
+      `select has_function_privilege('anon','public.consumables_for_equipment(uuid)','execute') as anon_exec,
+              has_function_privilege('authenticated','public.consumables_for_equipment(uuid)','execute') as auth_exec`,
+    );
+    expect(r.rows[0]).toEqual({ anon_exec: false, auth_exec: true });
   });
 });

@@ -2,19 +2,9 @@ import Link from "next/link";
 import { requireAnyPermission } from "@/lib/auth/guard";
 import { signOut } from "@/app/login/actions";
 import { listMySalesLogs } from "@/lib/sales-logs/queries";
+import { formatKstDateTime } from "@/lib/format/kst-datetime";
 
 // 내 영업일지 — 작성자(본인)가 남긴 영업일지 모아보기(최신순, 업체별 링크).
-function formatKst(iso: string): string {
-  try {
-    return new Date(iso).toLocaleString("ko-KR", {
-      timeZone: "Asia/Seoul",
-      year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
-    });
-  } catch {
-    return iso;
-  }
-}
-
 export default async function MySalesLogsPage() {
   // 사이드바 메뉴 노출 조건(layout.tsx)과 같은 키 — 메뉴가 안 보이는 직원의 URL 직접 접근 차단
   const access = await requireAnyPermission(["quotes.write", "customers.edit", "customers.view_all"]);
@@ -54,7 +44,7 @@ export default async function MySalesLogsPage() {
                 ) : (
                   <span className="text-muted">(접근 제한 업체)</span>
                 )}
-                <span>{formatKst(l.created_at)}</span>
+                <span>{formatKstDateTime(l.created_at)}</span>
               </div>
               <p className="whitespace-pre-wrap text-body text-text">{l.content}</p>
             </li>

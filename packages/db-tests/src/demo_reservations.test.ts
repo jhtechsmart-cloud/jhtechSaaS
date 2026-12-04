@@ -219,7 +219,7 @@ describe("demo_reservations — 겹침 차단(EXCLUDE)", () => {
     });
   });
 
-  test("동시성: 같은 시간대 병렬 INSERT 2건 → 정확히 1건 성공·1건 23P01", async () => {
+  test("동시성: 같은 시간대 병렬 INSERT 2건 → 정확히 1건 성공·1건 차단", async () => {
     // 레이스 검증은 커밋이 실제로 일어나야 해서 rollback 트랜잭션 밖에서 독립 커넥션 2개로
     // 진행한다. ⚠️ vitest가 테스트 파일을 병렬 실행하므로 다른 파일이 쓰는 공유 fixture
     // (UID.sales1·장비 id)를 만지면 교차 데드락(40P01) — 이 테스트 전용 id만 사용한다.
@@ -276,7 +276,8 @@ describe("demo_reservations — 겹침 차단(EXCLUDE)", () => {
       );
       expect(ok.length).toBe(1);
       expect(fail.length).toBe(1);
-      expect((fail[0].reason as { code?: string }).code).toBe("23P01");
+      // 실행 타이밍에 따라 겹침 위반(23P01) 또는 교착 해소(40P01) — 둘 다 한 건만 저장되는 정상 차단.
+      expect(["23P01", "40P01"]).toContain((fail[0].reason as { code?: string }).code);
 
       await asPostgres(c);
       const r = await c.query(

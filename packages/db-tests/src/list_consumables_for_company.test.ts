@@ -91,13 +91,14 @@ describe("list_consumables_for_company — 매칭·그룹핑·가격제외", () 
 });
 
 describe("C1 회귀가드 — consumables_for_equipment는 anon 직접 호출 불가", () => {
-  test("anon이 consumables_for_equipment 직접 호출 → permission denied", async () => {
-    await inRollbackTx(c, async () => {
-      await seed(); await asAnon(c);
-      await expect(
-        c.query("select * from public.consumables_for_equipment($1)", [EQ_UV]),
-      ).rejects.toThrow(/permission denied/);
-    });
+  test("anon EXECUTE 권한 없음 / authenticated 있음", async () => {
+    // 실제 호출하지 않고 권한만 조회 — 로컬 Postgres는 회수된 함수를 직접 호출하면 비정상 종료된다.
+    await asPostgres(c);
+    const r = await c.query(
+      `select has_function_privilege('anon','public.consumables_for_equipment(uuid)','execute') as anon_exec,
+              has_function_privilege('authenticated','public.consumables_for_equipment(uuid)','execute') as auth_exec`,
+    );
+    expect(r.rows[0]).toEqual({ anon_exec: false, auth_exec: true });
   });
 });
 
