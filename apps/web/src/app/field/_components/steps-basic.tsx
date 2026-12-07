@@ -7,6 +7,7 @@ import {
   loadCompanyContextAction,
   searchCompaniesAction,
 } from "@/lib/service-reports/actions";
+import { suggestChargeForPurchase } from "@/lib/service-reports/charge-suggest";
 import { DateField } from "./DateField";
 import type { WizardCtx } from "./ReportWizard";
 
@@ -283,6 +284,8 @@ export function Step2Equipment({ draft, patch, ctx, setCtx }: StepProps) {
                         device_name: eq.label,
                         device_serial: eq.serial_no ?? "",
                         purchased_at: eq.purchased_at ?? "",
+                        // 보증 판정에 맞춰 유·무상 자동 제안(F-01)
+                        ...suggestChargeForPurchase(draft, eq.purchased_at, new Date()),
                       });
                     }}
                     className={`rounded-md border p-3 text-left ${
@@ -430,7 +433,7 @@ export function Step2Equipment({ draft, patch, ctx, setCtx }: StepProps) {
               구매(설치) 일자
               <DateField
                 value={draft.purchased_at}
-                onChange={(v) => patch({ purchased_at: v })}
+                onChange={(v) => patch({ purchased_at: v, ...suggestChargeForPurchase(draft, v, new Date()) })}
                 fromYear={2000}
                 toYear={new Date().getFullYear()}
                 aria-label="구매 일자"
