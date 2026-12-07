@@ -5,12 +5,16 @@ import { ACTIVE_APPLICATION_STATUSES, DONE_APPLICATION_STATUSES } from "@/lib/ap
 import { buildSearchOr, splitOverflow } from "./admin-search";
 import { applicationStatusSchema } from "./status-schema";
 import { matchCompany, type CompanyLite, type CompanyMatchKind } from "./company-match";
+import { fetchAllPages } from "@/lib/supabase/fetch-all";
 
-// 고객 마스터 경량 목록(id·이름·사업자번호) — 견적요청 매칭 대조용 1회 조회.
-// 이관 데이터 규모(~1,600행)에서 3컬럼 select는 가볍다. RLS: companies SELECT는 authenticated 전원.
+// 고객 마스터 경량 목록(id·이름·사업자번호) — 견적요청 매칭 대조용.
+// 이관 데이터 규모(~1,600행)에서 3컬럼 select는 가볍다. RLS: 본인 담당 OR customers.view_all.
+// ⚠️ 한 번에 1,000행까지만 오므로(max_rows) 페이지로 나눠 전부 받는다 — 1,000행 밖 고객이 '미등록'으로 보이던 버그.
 async function loadCompanyLites(): Promise<CompanyLite[]> {
   const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase.from("companies").select("id,name,biz_no");
+  const { data, error } = await fetchAllPages((from, to) =>
+    supabase.from("companies").select("id,name,biz_no").order("id").range(from, to),
+  );
   if (error) {
     console.error("[applications.companyLites]", error);
     return [];
