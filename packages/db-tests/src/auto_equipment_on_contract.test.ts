@@ -199,4 +199,15 @@ describe("계약완료 시 보유장비 자동 등록", () => {
       expect(rows[0].source_application_id).toBeNull();
     });
   });
+  test("견적에 납품일이 없으면 구입일 = 계약완료로 바꾼 날(KST)", async () => {
+    await inRollbackTx(c, async () => {
+      await base();
+      const co = await company("납품일없음");
+      const a = await app({ company_id: co });
+      await quote(a, 1, [line(EQ_A)]);
+      await contract(a);
+      const today = (await c.query("select (now() at time zone 'Asia/Seoul')::date::text d")).rows[0].d as string;
+      expect((await owned(co))[0].purchased_at).toBe(today);
+    });
+  });
 });
