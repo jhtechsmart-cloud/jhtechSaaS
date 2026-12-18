@@ -310,3 +310,61 @@ export function composeApprovalNoticeEmail(p: {
   ].join("");
   return { subject, html };
 }
+
+// 수정요청 알림 — 새 요청은 담당자에게, 답변은 작성자에게 사내 메일(워커가 발송, best-effort).
+export type FeedbackStatus = "open" | "in_progress" | "done";
+export const FEEDBACK_STATUS_LABEL: Record<FeedbackStatus, string> = {
+  open: "접수",
+  in_progress: "처리 중",
+  done: "처리 완료",
+};
+
+export function composeFeedbackNoticeEmail(p: {
+  kind: "new" | "reply";
+  title: string;
+  body: string;
+  authorName: string;
+  reply: string | null;
+  status: string;
+  detailUrl: string;
+}): { subject: string; html: string } {
+  // 제목은 헤더로 나가므로 개행·제어문자 제거 + 길이 제한(헤더 주입·공급자 거부 방지)
+  // eslint-disable-next-line no-control-regex
+  const clean = (s: string) => s.replace(/[\x00-\x1f\x7f]+/g, " ").trim();
+  const title = clean(p.title) || "(제목 없음)";
+  const author = clean(p.authorName);
+  const subject = (
+    p.kind === "new" ? `[수정요청] ${title}${author ? ` — ${author}` : ""}` : `[수정요청 답변] ${title}`
+  ).slice(0, 200);
+  const multiline = (s: string) => escapeHtml(s).replace(/\r?\n/g, "<br>");
+  const statusLabel = FEEDBACK_STATUS_LABEL[p.status as FeedbackStatus] ?? p.status;
+  const url = escapeHtml(p.detailUrl);
+  const font = "font-family:'Apple SD Gothic Neo','Malgun Gothic',Helvetica,Arial,sans-serif";
+  const block = (label: string, content: string) =>
+    `<div style="color:#5b6f69;font-size:12px;margin:14px 0 4px">${label}</div>` +
+    `<div style="background:${PINE_SOFT};border-left:4px solid ${PINE};border-radius:6px;padding:12px 16px;color:#1a2a25;font-size:14px;line-height:1.6">${content}</div>`;
+  const html = [
+    `<div style="margin:0;padding:24px 12px;background:#f4f6f5;${font}">`,
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f6f5"><tr><td align="center">`,
+    `<table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;background:#ffffff;border:1px solid #e3e8e6;border-radius:12px;overflow:hidden">`,
+    `<tr><td style="background:${PINE};padding:22px 28px">`,
+    `<div style="color:#ffffff;font-size:19px;font-weight:700">${p.kind === "new" ? "새 수정요청이 올라왔습니다" : "수정요청에 답변이 달렸습니다"}</div>`,
+    `<div style="color:#cde7dd;font-size:13px;margin-top:5px">${p.kind === "new" ? `작성자 ${escapeHtml(author || "-")}` : `처리 상태: ${escapeHtml(statusLabel)}`}</div>`,
+    `</td></tr>`,
+    `<tr><td style="padding:22px 28px">`,
+    `<div style="color:#1a2a25;font-size:16px;font-weight:700">${escapeHtml(title)}</div>`,
+    block("요청 내용", multiline(p.body)),
+    p.kind === "reply" && p.reply ? block("답변", multiline(p.reply)) : "",
+    `<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:22px auto 10px"><tr>`,
+    `<td align="center" style="border-radius:8px;background:${PINE}">`,
+    `<a href="${url}" style="display:inline-block;padding:14px 34px;color:#ffffff;font-size:15px;font-weight:700;text-decoration:none">${p.kind === "new" ? "요청 확인 · 답변하기" : "답변 확인"}</a>`,
+    `</td></tr></table>`,
+    `<div style="text-align:center;color:#8a9b95;font-size:12px">관리자 콘솔 로그인이 필요합니다.</div>`,
+    `</td></tr>`,
+    `<tr><td style="background:#f4f6f5;border-top:1px solid #e3e8e6;padding:14px 28px">`,
+    `<div style="color:#a8b5b0;font-size:11px">${escapeHtml(SUPPLIER.name)} 내부 알림 메일입니다.</div>`,
+    `</td></tr>`,
+    `</table></td></tr></table></div>`,
+  ].join("");
+  return { subject, html };
+}

@@ -13,7 +13,8 @@ export type PermissionGroup =
   | "소모품신청"
   | "데모예약"
   | "카탈로그"
-  | "사용자";
+  | "사용자"
+  | "수정요청";
 
 /** registry 한 항목. deprecated=true는 은퇴 예정(참조 제거 후 삭제), UI 그리드 미노출. */
 export interface PermissionDef {
@@ -191,6 +192,14 @@ const PERMISSION_REGISTRY_RAW = [
     label: "사용자 관리",
     description: "계정·권한 관리 (관리자, 모든 권한 전체 우회)",
     group: "사용자",
+  },
+  // ── 수정요청 ──
+  {
+    key: "feedback.manage",
+    label: "수정요청 답변 담당",
+    description:
+      "직원 수정요청 전체 열람·답변·새 요청 알림 메일 수신. ⚠️ 관리자(users.manage)에 포함되지 않음 — 담당자에게 직접 체크",
+    group: "수정요청",
   },
 ] as const satisfies readonly PermissionDef[];
 

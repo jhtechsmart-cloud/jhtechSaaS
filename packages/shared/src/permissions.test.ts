@@ -9,7 +9,7 @@ import {
 
 describe("permission registry", () => {
   // E5a: capability registry. *.manage 3키는 step6에서 분해·삭제됨. 새 기능마다 키 추가, 스키마 변경 0.
-  test("registry는 24개 capability 키를 정의한다", () => {
+  test("registry는 capability 키를 정의한다", () => {
     expect([...PERMISSIONS].sort()).toEqual(
       [
         "demo_reservations.write",
@@ -38,6 +38,7 @@ describe("permission registry", () => {
         "equipment.manage",
         "consumables.manage",
         "users.manage",
+        "feedback.manage",
       ].sort(),
     );
   });

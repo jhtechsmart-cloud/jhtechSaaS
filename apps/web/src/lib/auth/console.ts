@@ -22,6 +22,8 @@ export const CONSOLE_CAPABILITIES: PermissionKey[] = [
   "supply_requests.claim",
   "equipment.manage",
   "consumables.manage",
+  // 수정요청 답변 담당만 가진 계정도 셸에 들어와 답변할 수 있어야 한다
+  "feedback.manage",
   "users.manage",
 ];
 

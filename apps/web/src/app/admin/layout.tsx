@@ -1,6 +1,8 @@
 import { Suspense, type ReactNode } from "react";
 import { cookies } from "next/headers";
 import { can, type PermissionKey } from "@jhtechsaas/shared";
+import { isFeedbackManager } from "@/lib/feedback/logic";
+import { countOpenFeedback } from "@/lib/feedback/queries";
 import { requireAnyConsoleCapability } from "@/lib/auth/guard";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { avatarPublicUrl } from "@/lib/avatar/avatar";
@@ -44,9 +46,12 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     countUnreadSupplyRequests(),
     countNewApplications(),
   ]);
-  const totalAlerts = unread + supplyUnread + newApps;
-
   const perms = access.permissions;
+  // 수정요청 미처리 배지 — 담당자(feedback.manage 명시 보유)에게만
+  const feedbackManager = isFeedbackManager(perms);
+  const feedbackOpen = feedbackManager ? await countOpenFeedback() : 0;
+  const totalAlerts = unread + supplyUnread + newApps + feedbackOpen;
+
   const anyOf = (keys: PermissionKey[]) => keys.some((k) => can(perms, k));
   const isAdmin = can(perms, "users.manage");
 
@@ -103,6 +108,11 @@ export default async function AdminLayout({ children }: { children: ReactNode })
     { href: "/admin/consumables", label: "소모품", icon: "consumables", show: can(perms, "consumables.manage"), section: "카탈로그" },
     { href: "/admin/categories", label: "분류", icon: "categories", show: can(perms, "equipment.manage"), section: "카탈로그" },
     { href: "/admin/users", label: "사용자", icon: "users", show: can(perms, "users.manage"), section: "관리" },
+    // 수정요청 — 전 직원이 버그·불편을 남기는 곳(사이드바 맨 아래). 배지는 담당자에게만 미처리 건수.
+    {
+      href: "/admin/feedback", label: "수정요청", icon: "message", show: true, section: "지원",
+      ...(feedbackManager ? { badge: feedbackOpen } : {}),
+    },
   ];
 
   return (
