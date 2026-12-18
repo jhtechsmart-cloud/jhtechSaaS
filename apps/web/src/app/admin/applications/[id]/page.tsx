@@ -11,6 +11,7 @@ import type { ApplicationStatus } from "@/lib/customers/history";
 import { SURVEY_LABELS, SURVEY_FIELD_LABELS, PHOTO_SLOTS, type PhotoSlot } from "@/lib/applications/schema";
 import { ClaimButton } from "@/app/admin/_components/ClaimButton";
 import { StatusControl } from "./_components/StatusControl";
+import { Toaster } from "@/components/ui/sonner";
 import { AssignControl } from "./_components/AssignControl";
 import { RegisterCustomerButton } from "./_components/RegisterCustomerButton";
 import { listQuotesForApplication, getQuote } from "@/lib/quotes/queries";
@@ -352,6 +353,8 @@ export default async function ApplicationDetailPage({
                 current={status}
                 hasAssignee={r.assignee_id != null}
               />
+              {/* 계약완료 전환 시 보유장비 자동 등록 결과 토스트 */}
+              <Toaster position="bottom-center" />
             </div>
           )}
           {/* 의뢰 통째 삭제 — 관리자 전용. 우측 끝 위험 동작(견적·출고의뢰서·PDF·사진 함께 삭제). */}

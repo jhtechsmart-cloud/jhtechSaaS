@@ -1,5 +1,6 @@
 "use client";
 import { useState, useTransition } from "react";
+import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import { APPLICATION_STATUSES, APPLICATION_STATUS_META } from "@/lib/application-status";
 import type { ApplicationStatus } from "@/lib/customers/history";
@@ -30,7 +31,12 @@ export function StatusControl({
     startTransition(async () => {
       const res = await updateApplicationStatus(id, status);
       if ("error" in res) setError(res.error);
-      else router.refresh();
+      else {
+        // 계약완료 전환 시 보유장비 자동 등록 결과 — 상태가 바뀌면 부모가 key로 이 컴포넌트를
+        // 새로 마운트하므로 로컬 state 대신 전역 토스트로 알린다.
+        if (res.notice) toast[res.notice.tone](res.notice.text, { duration: 8000 });
+        router.refresh();
+      }
     });
   }
 
