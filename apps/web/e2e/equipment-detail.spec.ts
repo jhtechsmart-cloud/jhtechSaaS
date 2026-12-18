@@ -57,7 +57,7 @@ test.describe.serial("장비 상세 + AS 이력", () => {
     await page.waitForURL(new RegExp(`/admin/equipment/${equipmentId}$`), { timeout: 20_000 });
     // 고정 헤더 + 개요 탭 기본
     await expect(page.getByRole("heading", { name: EQ_NAME, level: 1 })).toBeVisible();
-    await expect(page.getByRole("link", { name: "수정" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "수정", exact: true })).toBeVisible();
     await expect(page.getByText("기본공급가")).toBeVisible();
     // 이력 탭 전환 → URL 쿼리 + 빈 상태(리포트 0건은 에러 아님)
     await page.getByRole("tab", { name: "AS 이력" }).click();
@@ -98,7 +98,7 @@ test.describe.serial("장비 상세 + AS 이력", () => {
     await page.goto(`/admin/equipment/${equipmentId}`);
     await expect(page.getByRole("heading", { name: EQ_NAME, level: 1 })).toBeVisible();
     await expect(page.getByText("접근 권한이 없습니다")).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "수정" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "수정", exact: true })).toHaveCount(0);
     // 목록에도 쓰기 UI 미노출
     await page.goto("/admin/equipment");
     await expect(page.getByRole("link", { name: "+ 새 장비" })).toHaveCount(0);
