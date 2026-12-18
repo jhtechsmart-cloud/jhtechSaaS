@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { requirePermission, requireApplicationsConsole } from "@/lib/auth/guard";
 import {
   listApplicationsPage,
@@ -10,12 +11,13 @@ import {
   type ApplicationListRow,
 } from "./admin-queries";
 import { applicationStatusSchema } from "./status-schema";
+import { contractEquipmentNotice, type ContractEquipmentNotice } from "./contract-equipment";
 import { pageParamsSchema } from "./page-params";
 import { nextStatusOnAssign } from "./assign-logic";
 import { RESOLVABLE_FIELDS, type ResolvableField } from "./company-match";
 import type { ApplicationStatus } from "@/lib/customers/history";
 
-export type ApplicationActionResult = { error: string } | { ok: true; companyId?: string };
+export type ApplicationActionResult = { error: string } | { ok: true; companyId?: string; notice?: ContractEquipmentNotice };
 
 const FAIL = "처리에 실패했습니다(권한이 없거나 대상이 없습니다)";
 
@@ -103,15 +105,37 @@ export async function updateApplicationStatus(
   const supabase = await createSupabaseServerClient();
   // 담당자 미배정이면 상태 변경 차단(UI 가드의 서버 짝 — 직접 POST 방어).
   const { data: cur } = await supabase
-    .from("applications").select("assignee_id").eq("id", id).maybeSingle();
+    .from("applications").select("assignee_id,status").eq("id", id).maybeSingle();
   if (!cur) return { error: "신청을 찾을 수 없습니다" };
   if (!cur.assignee_id) return { error: "담당자를 먼저 배정해주세요" };
+  // 계약완료 전환이면 DB 트리거가 견적 장비를 보유장비로 등록한다 — 전후 대수로 결과를 안내.
+  const from = applicationStatusSchema.safeParse(cur.status);
+  const toContract = from.success && parsed.data === "delivered" && from.data !== "delivered";
+  const before = toContract ? await countContractEquipment(id) : null;
   const { data, error } = await supabase
     .from("applications").update({ status: parsed.data }).eq("id", id).select("id");
   if (error || !data || data.length === 0) return { error: FAIL };
   revalidatePath(`/admin/applications/${id}`);
   revalidatePath("/admin/applications");
-  return { ok: true };
+  if (!toContract || !from.success || before === null) return { ok: true };
+  const after = await countContractEquipment(id);
+  if (after === null) return { ok: true }; // 조회 실패면 추측 안내 대신 침묵(상태 변경은 이미 성공)
+  const notice = contractEquipmentNotice({ from: from.data, to: parsed.data, before, after });
+  return notice ? { ok: true, notice } : { ok: true };
+}
+
+// 이 의뢰 출처로 자동 등록된 보유장비 수. 고객 담당이 아닌 영업은 RLS상 보유장비를 못 봐 0으로 오판하므로
+// 서버 전용 클라이언트로 센다 — 호출 전에 사용자 세션으로 의뢰 접근(RLS)을 이미 확인했고, 숫자만 반환한다.
+async function countContractEquipment(applicationId: string): Promise<number | null> {
+  const { count, error } = await createSupabaseAdminClient()
+    .from("company_equipment")
+    .select("id", { count: "exact", head: true })
+    .eq("source_application_id", applicationId);
+  if (error) {
+    console.error("[applications.contractEquipment]", error);
+    return null;
+  }
+  return count ?? 0;
 }
 
 // 의뢰 통째 삭제 — 관리자(users.manage) 전용. 의뢰 행 삭제 시 견적·출고의뢰서는 FK CASCADE로
