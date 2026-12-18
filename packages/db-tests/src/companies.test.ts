@@ -80,6 +80,29 @@ describe("companies — SELECT 스코프 (본인 담당 OR customers.view_all)",
       expect((await c.query("select id from public.companies")).rowCount).toBe(2);
     });
   });
+  // 운영 점검 BUG-3: 기술부(service_reports.write)가 현장 앱에서 고객을 못 찾아
+  // A/S 신청 연결·보유장비·보증 판정이 모두 막혔다 → 리포트 작성 권한자는 전 고객 조회.
+  test("service_reports.write(현장 기사)는 담당 무관 전체 조회", async () => {
+    await inRollbackTx(c, async () => {
+      await seed();
+      await asPostgres(c);
+      await c.query("update public.profiles set permissions='{service_reports.write}' where id=$1", [UID.sales2]);
+      await c.query("insert into public.companies (name,assignee_id) values ('a',$1),('b',null)", [UID.sales1]);
+      await asUser(c, UID.sales2);
+      expect((await c.query("select id from public.companies")).rowCount).toBe(2);
+    });
+  });
+  test("service_reports.write는 읽기만 — 고객 수정·삭제는 0행", async () => {
+    await inRollbackTx(c, async () => {
+      await seed();
+      await asPostgres(c);
+      await c.query("update public.profiles set permissions='{service_reports.write}' where id=$1", [UID.sales2]);
+      const r = await c.query("insert into public.companies (name,assignee_id) values ('a',$1) returning id", [UID.sales1]);
+      await asUser(c, UID.sales2);
+      expect((await c.query("update public.companies set name='x' where id=$1", [r.rows[0].id])).rowCount).toBe(0);
+      expect((await c.query("delete from public.companies where id=$1", [r.rows[0].id])).rowCount).toBe(0);
+    });
+  });
 });
 
 describe("companies — UPDATE 스코프 (edit AND (본인 OR view_all))", () => {

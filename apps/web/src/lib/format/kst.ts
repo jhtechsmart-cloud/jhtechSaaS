@@ -29,6 +29,13 @@ export function kstHmOf(iso: string): string | null {
   return `${pad(k.getUTCHours())}:${pad(k.getUTCMinutes())}`;
 }
 
+/** ISO(오프셋 필수) → KST "YYYY-MM-DD · HH:mm"(견적 버전 이력 등 표 표기). 해석 불가면 원문 반환. */
+export function kstDateHm(iso: string): string {
+  const d = kstDateOf(iso);
+  const t = kstHmOf(iso);
+  return d && t ? `${d} · ${t}` : iso;
+}
+
 /** 현재 KST 날짜 "YYYY-MM-DD". */
 export function todayKst(now: Date = new Date()): string {
   const k = new Date(now.getTime() + KST_OFFSET_MS);

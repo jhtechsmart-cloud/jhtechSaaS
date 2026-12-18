@@ -2,9 +2,11 @@
 import { useRouter } from "next/navigation";
 import type { QuoteListItem } from "@/lib/quotes/queries";
 import { SectionHeader } from "./SectionHeader";
+import { kstDateHm } from "@/lib/format/kst";
 
 const won = (s: string) => `${Number(s).toLocaleString("ko-KR")}원`;
-const dt = (iso: string) => `${iso.slice(0, 10)} · ${iso.slice(11, 16)}`;
+// DB 시각은 UTC — 문자열을 그대로 자르면 9시간 이르게 보이므로 KST로 변환해 표기.
+const dt = kstDateHm;
 
 // 버전 이력 표 — 행 전체 클릭으로 ?v=<id> 전환(현재 표시 버전 강조). 발행본은 버전별 PDF 버튼.
 export function VersionHistory({

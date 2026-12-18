@@ -1,6 +1,7 @@
 import "server-only";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { normalizeCompanyName } from "./validation";
+import { fetchAllPages } from "@/lib/supabase/fetch-all";
 
 export type DupCompany = { id: string; name: string; biz_no: string | null; ceo: string | null };
 export type DupGroup = { key: string; kind: "biz_no" | "name" | "no_biz"; companies: DupCompany[] };
@@ -10,10 +11,10 @@ export type DupGroup = { key: string; kind: "biz_no" | "name" | "no_biz"; compan
 // 동일 규칙(normalizeCompanyName)을 재사용해 기준을 단일화한다.
 export async function getDuplicateGroups(): Promise<DupGroup[]> {
   const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase
-    .from("companies")
-    .select("id,name,biz_no,ceo")
-    .order("name");
+  // 1,000행 상한(max_rows)을 넘는 전 고객을 나눠 받는다(안 그러면 이름순 1,000번째 이후 중복을 못 찾음).
+  const { data, error } = await fetchAllPages((from, to) =>
+    supabase.from("companies").select("id,name,biz_no,ceo").order("name").order("id").range(from, to),
+  );
   // 신뢰 소스 페이지 — 장애를 "중복 없음"으로 위장하면 안 됨(빈 배열 반환 금지). 던져서 에러 바운더리로.
   // (data가 null/빈 배열인 정상 빈 결과와는 구분 — 그건 그대로 빈 그룹 반환.)
   if (error) {

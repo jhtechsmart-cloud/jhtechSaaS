@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { addDaysKst, kstDateOf, kstHmOf, todayKst } from "./kst";
+import { addDaysKst, kstDateHm, kstDateOf, kstHmOf, todayKst } from "./kst";
 
 describe("kstDateOf / kstHmOf", () => {
   test("UTC ISO → KST 날짜·시각 (+9h)", () => {
@@ -31,5 +31,19 @@ describe("addDaysKst", () => {
   });
   test("음수(이전 달)", () => {
     expect(addDaysKst("2026-07-01", -1)).toBe("2026-06-30");
+  });
+});
+
+// 견적 버전 이력 '발급일시' — UTC 문자열을 그대로 잘라 9시간 이르게 보이던 버그(운영 점검 BUG-2) 회귀 방지.
+describe("kstDateHm", () => {
+  test("DB(UTC) 시각을 KST 'YYYY-MM-DD · HH:mm'로", () => {
+    // 운영 실측: 상단 17:08 / 버전표 08:08 로 어긋났던 값
+    expect(kstDateHm("2026-12-07T08:08:41.123+00:00")).toBe("2026-12-07 · 17:08");
+  });
+  test("UTC 15시 이후는 KST 다음날", () => {
+    expect(kstDateHm("2026-12-07T15:30:00Z")).toBe("2026-12-08 · 00:30");
+  });
+  test("해석 불가 입력은 원문 그대로(화면이 깨지지 않게)", () => {
+    expect(kstDateHm("잘못된값")).toBe("잘못된값");
   });
 });

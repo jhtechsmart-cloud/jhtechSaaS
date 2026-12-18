@@ -34,7 +34,8 @@ async function guarded(): Promise<{ ok: true; userId: string } | { ok: false; er
   return { ok: true, userId: g.userId };
 }
 
-// 고객 검색 — 상호 부분일치 또는 사업자번호(숫자) 부분일치. RLS: companies SELECT는 전 직원.
+// 고객 검색 — 상호 부분일치 또는 사업자번호(숫자) 부분일치.
+// RLS: companies SELECT = 본인 담당 OR customers.view_all OR service_reports.write(현장 기사, 20261207180000).
 export async function searchCompaniesAction(query: string): Promise<Result<CompanyHit[]>> {
   const g = await guarded();
   if (!g.ok) return g;
