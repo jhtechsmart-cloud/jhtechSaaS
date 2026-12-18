@@ -32,11 +32,14 @@ export default async function AdminSearchPage({
   if (access.status === "forbidden") return null; // 레이아웃이 이미 403 패널을 그린다
 
   const sp = await searchParams;
-  const raw = typeof sp.q === "string" ? sp.q : "";
+  // q가 여러 번 오면 첫 값 — 상단 검색창(useSearchParams.get)과 같은 규칙
+  const raw = Array.isArray(sp.q) ? (sp.q[0] ?? "") : (sp.q ?? "");
   const q = cleanQuery(raw);
   const domains = searchDomains(access.permissions);
   const groups: SearchGroup[] = q ? await globalSearch(q, domains) : [];
-  const total = groups.reduce((n, g) => n + g.hits.length, 0);
+  const shown = groups.reduce((n, g) => n + g.hits.length, 0);
+  const more = groups.some((g) => g.overflow);
+  const failed = groups.some((g) => g.error);
 
   return (
     <section className="flex flex-col gap-5">
@@ -44,7 +47,7 @@ export default async function AdminSearchPage({
         <h1 className="text-h1 font-semibold text-text">통합 검색</h1>
         <p className="mt-0.5 text-small text-muted">
           {q
-            ? `“${q}” 검색 결과 ${total}건`
+            ? `“${q}” 검색 결과 ${shown}건${more ? " 이상" : ""}${failed ? " (일부 영역 조회 실패)" : ""}`
             : "업체명, 접수번호(REQ-·SR-), 사업자번호, 장비명으로 찾을 수 있습니다."}
         </p>
       </div>
@@ -65,7 +68,9 @@ export default async function AdminSearchPage({
               </Link>
             )}
           </div>
-          {g.hits.length === 0 ? (
+          {g.error ? (
+            <p className="px-4 py-3 text-small text-danger">검색 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.</p>
+          ) : g.hits.length === 0 ? (
             <p className="px-4 py-3 text-small text-muted">결과 없음</p>
           ) : (
             <ul className="divide-y divide-border">

@@ -48,7 +48,10 @@ test.describe.serial("관리자 통합 검색", () => {
   });
 
   test.afterAll(async () => {
-    await cleanup();
+    // 이번 실행이 만든 행만 id로 삭제(이름 일괄 삭제는 시작 전 잔여물 정리에만 사용)
+    const del = { method: "DELETE", headers: { Prefer: "return=minimal" } };
+    if (appId) await rest(`applications?id=eq.${appId}`, del);
+    if (companyId) await rest(`companies?id=eq.${companyId}`, del);
   });
 
   test("상단바에서 업체명 검색 → 고객·견적 의뢰 묶음에 표시 → 고객 상세로 이동", async ({ page }) => {

@@ -3,6 +3,7 @@ import {
   cleanQuery,
   searchDomains,
   buildApplicationSearchOr,
+  buildCustomerSearchOr,
   buildServiceRequestSearchOr,
   buildServiceReportSearchOr,
 } from "./global-search";
@@ -13,6 +14,7 @@ describe("cleanQuery — 검색어 정리", () => {
     expect(cleanQuery("")).toBeNull();
     expect(cleanQuery("   ")).toBeNull();
     expect(cleanQuery(",()%_*\\")).toBeNull();
+    expect(cleanQuery('"')).toBeNull();
   });
 
   test("PostgREST 메타문자(,()%_*\\) 제거 — 필터 주입 차단, 하이픈·한글 보존", () => {
@@ -45,6 +47,23 @@ describe("searchDomains — 권한별 검색 대상(사이드바 노출 조건�
   });
 });
 
+describe("고객 검색 조건", () => {
+  test("글자 검색은 이름·장부명·대표자·담당자만", () => {
+    expect(buildCustomerSearchOr("REQ-2026")).toBe(
+      "name.ilike.%REQ-2026%,ledger_name.ilike.%REQ-2026%,ceo.ilike.%REQ-2026%,manager.ilike.%REQ-2026%",
+    );
+  });
+
+  test("하이픈 넣은 사업자번호·전화번호는 숫자로 비교", () => {
+    expect(buildCustomerSearchOr("823-12-34567")).toContain("search_digits.ilike.%8231234567%");
+  });
+
+  test("9자리 이하 숫자는 장부번호 일치도 본다", () => {
+    expect(buildCustomerSearchOr("1234")).toContain("ledger_no.eq.1234");
+    expect(buildCustomerSearchOr("8231234567")).not.toContain("ledger_no");
+  });
+});
+
 describe("검색 조건(.or) 생성", () => {
   test("견적 의뢰 — 회사명·접수번호·사업자번호, 숫자 3자리 이상이면 하이픈 없는 숫자로도", () => {
     expect(buildApplicationSearchOr("대한")).toBe("company.ilike.%대한%,seq_no.ilike.%대한%,biz_no.ilike.%대한%");
@@ -58,6 +77,18 @@ describe("검색 조건(.or) 생성", () => {
       "contact_company.ilike.%대한%,seq_no.ilike.%대한%,biz_no.ilike.%대한%",
     );
     expect(buildServiceRequestSearchOr("12")).toBe("contact_company.ilike.%12%,seq_no.ilike.%12%,biz_no.ilike.%12%");
+  });
+
+  test("숫자 10자리 사업자번호는 하이픈 넣어 저장된 행(3-2-5)도 찾는다", () => {
+    expect(buildServiceRequestSearchOr("8231234567")).toBe(
+      "contact_company.ilike.%8231234567%,seq_no.ilike.%8231234567%,biz_no.ilike.%8231234567%,biz_no.eq.823-12-34567",
+    );
+  });
+
+  test("접수번호(REQ-·SR-) 검색은 숫자만 떼어 사업자번호로 찾지 않는다(엉뚱한 결과 방지)", () => {
+    expect(buildApplicationSearchOr("REQ-2026")).toBe(
+      "company.ilike.%REQ-2026%,seq_no.ilike.%REQ-2026%,biz_no.ilike.%REQ-2026%",
+    );
   });
 
   test("서비스 리포트 — 고객명·리포트번호·장비명·사업자번호", () => {
