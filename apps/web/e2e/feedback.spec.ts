@@ -47,7 +47,7 @@ test.describe.serial("수정요청", () => {
   });
 
   test.afterAll(async () => {
-    await setPermissions(admin.id, admin.permissions.filter((p) => p !== "feedback.manage"));
+    await setPermissions(admin.id, admin.permissions); // 시드 원래 권한 그대로 복원
     await fetch(`${SB}/rest/v1/jobs?type=eq.feedback_notice`, { method: "DELETE", headers: HDR });
     await fetch(`${SB}/rest/v1/feedback_requests?title=eq.${encodeURIComponent(TITLE)}`, { method: "DELETE", headers: HDR });
   });
