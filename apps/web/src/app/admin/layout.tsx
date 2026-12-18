@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { cookies } from "next/headers";
 import { can, type PermissionKey } from "@jhtechsaas/shared";
 import { requireAnyConsoleCapability } from "@/lib/auth/guard";
@@ -15,6 +15,7 @@ import { MobileNav } from "./_components/MobileNav";
 import { ForcedPasswordChange } from "./_components/ForcedPasswordChange";
 import { BadgePoller } from "./_components/BadgePoller";
 import { ConsoleMain } from "./_components/ConsoleMain";
+import { GlobalSearchBox } from "./_components/GlobalSearchBox";
 
 // 콘솔 셸 — 네이비 사이드바(아이콘) + 상단바. requireAnyConsoleCapability가 미인증을 /login으로,
 // 콘솔 권한 없는/비활성 사용자는 403 패널(#29 — 영업담당도 셸 진입).
@@ -123,10 +124,10 @@ export default async function AdminLayout({ children }: { children: ReactNode })
         {/* 상단바 */}
         <header className="flex items-center gap-4 border-b border-border bg-surface px-6 py-3">
           <MobileNav items={items.filter((it) => it.show)} isAdmin={isAdmin} userName={userName} userPosition={userPosition} />
-          <div className="flex max-w-md flex-1 items-center gap-2 rounded-lg border border-border bg-bg px-3 py-2 text-muted">
-            <Icon name="search" size={16} />
-            <span className="text-small">검색 (준비중)</span>
-          </div>
+          {/* 통합 검색 — useSearchParams 사용 클라 컴포넌트라 Suspense 경계 필요 */}
+          <Suspense fallback={<div className="max-w-md flex-1" />}>
+            <GlobalSearchBox />
+          </Suspense>
           <div className="ml-auto flex items-center gap-3">
             <span className="relative flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-bg text-muted">
               <Icon name="bell" size={18} />
