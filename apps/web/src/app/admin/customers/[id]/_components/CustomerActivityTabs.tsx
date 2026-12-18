@@ -142,7 +142,7 @@ export function CustomerActivityTabs({
                 icon={Package}
                 label="보유장비"
                 description="고객이 구입·보유한 장비를 등록하면 A/S 접수와 연결됩니다"
-                ctaHref={canEdit ? "./edit" : undefined}
+                ctaHref={canEdit ? `/admin/customers/${companyId}/edit` : undefined /* 절대경로 필수 — 상대 "./edit"는 /admin/customers/edit로 풀려 오류 */}
                 ctaLabel={canEdit ? "보유장비 등록" : undefined}
               />
             ) : (
