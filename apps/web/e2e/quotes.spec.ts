@@ -178,7 +178,7 @@ test.describe.serial("E5 견적 상세+재발행 E2E", () => {
     await expect(page.getByText("₩50,000,000").first()).toBeVisible(); // 합계 = 공급가 50M(VAT 별도)
 
     // 재발행 = 요약패널 [수정] 링크 → quote/new?from= 프리필
-    await page.getByRole("link", { name: "수정" }).first().click();
+    await page.getByRole("link", { name: "수정", exact: true }).first().click();
     await page.waitForURL(/\/quote\/new\?from=/, { timeout: 20_000 });
     // 프리필 확인 — 단가는 직접입력/카탈로그선택 모드 무관하게 채워짐(장비명은 모드별로 input/select라 단가로 검증).
     await expect(page.getByLabel("장비 가격")).toHaveValue("50,000,000");

@@ -132,7 +132,7 @@ test.describe.serial("E2E 장비 생성·토글 플로우", () => {
     // .first()로 strict mode 위반 방지(연필 아이콘 aria-label에도 이름이 포함됨)
     await page.getByRole("link", { name: E2E_EQUIPMENT_NAME, exact: true }).first().click();
     await page.waitForURL(/\/admin\/equipment\/[0-9a-f-]+$/, { timeout: 10_000 });
-    await page.getByRole("link", { name: "수정" }).click();
+    await page.getByRole("link", { name: "수정", exact: true }).click();
     await page.waitForURL(/\/edit$/, { timeout: 10_000 });
 
     // 상태 select → "비활성" 옵션 선택

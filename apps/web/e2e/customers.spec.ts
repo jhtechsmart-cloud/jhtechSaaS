@@ -179,7 +179,7 @@ test.describe.serial("시나리오 1 — CRUD (직접입력)", () => {
     // 업체명 링크 클릭 → 상세 뷰(P-F) → [수정] → edit 페이지
     await page.getByRole("link", { name: CRUD_COMPANY_NAME }).first().click();
     await page.waitForURL(/\/admin\/customers\/[0-9a-f-]+$/, { timeout: 15_000 });
-    await page.getByRole("link", { name: "수정" }).click();
+    await page.getByRole("link", { name: "수정", exact: true }).click();
     await page.waitForURL(/\/admin\/customers\/[0-9a-f-]+\/edit$/, {
       timeout: 15_000,
     });
