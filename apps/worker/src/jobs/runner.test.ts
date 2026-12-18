@@ -7,6 +7,7 @@ vi.mock("./queue", () => ({
   claimNextJob: vi.fn(),
   completeJob: vi.fn(),
   failJob: vi.fn(),
+  releaseJob: vi.fn(),
 }));
 vi.mock("./quote-pdf", () => ({
   processQuotePdfJob: vi.fn(),
@@ -16,7 +17,7 @@ vi.mock("./service-report-approval-notice", () => ({
 }));
 
 import { FakeMailSender } from "@jhtechsaas/shared";
-import { claimNextJob, completeJob, failJob } from "./queue";
+import { claimNextJob, completeJob, failJob, releaseJob } from "./queue";
 import { processQuotePdfJob } from "./quote-pdf";
 import { processApprovalNoticeJob } from "./service-report-approval-notice";
 import { runOnce } from "./runner";
@@ -29,6 +30,18 @@ beforeEach(() => {
 });
 
 describe("runOnce — 잡 1건 처리", () => {
+  test("이 워커가 모르는 잡 타입은 실패 처리하지 않고 대기열로 되돌린다(새 버전 워커가 처리)", async () => {
+    const unknown: Job = { ...job, type: "future_job_type" };
+    vi.mocked(claimNextJob).mockResolvedValue(unknown);
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await expect(runOnce(supabase)).resolves.toBe(true);
+    expect(releaseJob).toHaveBeenCalledWith(supabase, unknown, expect.stringContaining("future_job_type"));
+    expect(failJob).not.toHaveBeenCalled();
+    expect(completeJob).not.toHaveBeenCalled();
+    warnSpy.mockRestore();
+  });
+
   test("처리 실패 시 원래 에러를 잡 id와 함께 로그한 뒤 failJob한다(원인 소실 방지)", async () => {
     vi.mocked(claimNextJob).mockResolvedValue(job);
     const cause = new Error("렌더 실패");

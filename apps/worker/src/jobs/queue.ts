@@ -55,3 +55,27 @@ export async function failJob(supabase: SupabaseClient, job: Job, message: strin
   if (!data || data.length === 0)
     console.warn(`[worker] 잡 실패 기록 0행 — 이미 다른 워커가 처리한 잡일 수 있음 id=${job.id}`);
 }
+
+// 되돌리기 — 이 워커 버전이 모르는 잡 타입(배포 직후 새 워커가 뜨기 전 구버전이 집은 경우)을 실패로 태우지 않고
+// 대기열에 돌려놓는다. claim이 올린 시도 횟수를 원복하고 1분 뒤로 미뤄, 구버전이 같은 잡을 쉼 없이 다시 집거나
+// 다른 잡보다 앞에서 막지 않게 한다. 새 버전 워커가 뜨면 그쪽이 처리한다(2026-12-18 feedback_notice 사례).
+export const RELEASE_DELAY_MS = 60_000;
+
+export async function releaseJob(supabase: SupabaseClient, job: Job, message: string): Promise<void> {
+  const now = Date.now();
+  const { data, error } = await supabase
+    .from("jobs")
+    .update({
+      status: "queued",
+      attempts: Math.max(0, job.attempts - 1),
+      run_after: new Date(now + RELEASE_DELAY_MS).toISOString(),
+      last_error: message.slice(0, 500),
+      updated_at: new Date(now).toISOString(),
+    })
+    .eq("id", job.id)
+    .eq("status", "processing") // 펜스 — 다른 워커가 이미 처리한 잡을 되돌리지 않게
+    .select("id");
+  if (error) throw new Error(`잡 되돌리기 기록 실패: ${error.message}`);
+  if (!data || data.length === 0)
+    console.warn(`[worker] 잡 되돌리기 0행 — 이미 다른 워커가 처리한 잡일 수 있음 id=${job.id}`);
+}

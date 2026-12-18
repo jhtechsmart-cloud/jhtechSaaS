@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { MailSender, WpPublisher } from "@jhtechsaas/shared";
-import { claimNextJob, completeJob, failJob, touchJob } from "./queue";
+import { claimNextJob, completeJob, failJob, releaseJob, touchJob } from "./queue";
 import { processQuotePdfJob } from "./quote-pdf";
 import { processReleasePdfJob } from "./release-pdf";
 import { processEmailJob } from "./email";
@@ -61,8 +61,13 @@ export async function runOnce(supabase: SupabaseClient, deps: RunDeps = {}): Pro
           ...(deps.wpComposeCard ? { composeCard: deps.wpComposeCard } : {}),
         });
         break;
-      default:
-        throw new Error(`알 수 없는 잡 타입: ${job.type}`);
+      default: {
+        // 이 버전이 모르는 타입 = 배포 직후 새 워커가 뜨기 전 구버전이 집은 잡일 가능성 → 실패로 태우지 않고 반납.
+        const msg = `이 워커 버전이 모르는 잡 타입(새 버전 대기): ${job.type}`;
+        console.warn(`[worker] ${msg} id=${job.id}`);
+        await releaseJob(supabase, job, msg);
+        return true;
+      }
     }
     await completeJob(supabase, job.id);
   } catch (e) {
