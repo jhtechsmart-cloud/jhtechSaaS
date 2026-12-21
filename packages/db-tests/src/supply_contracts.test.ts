@@ -81,9 +81,10 @@ describe("supply_contracts — 발행본 동결", () => {
   async function issued(appId: string): Promise<string> {
     await asService(c);
     const r = await c.query(
-      "insert into public.supply_contracts (application_id, status, terms_version, details) values ($1,'issued','2026-01','{\"a\":1}') returning id",
+      "insert into public.supply_contracts (application_id, details) values ($1,'{\"a\":1}') returning id",
       [appId],
     );
+    await c.query("update public.supply_contracts set status='issued' where id=$1", [r.rows[0].id]);
     return r.rows[0].id as string;
   }
 
@@ -109,12 +110,66 @@ describe("supply_contracts — 발행본 동결", () => {
       await asService(c);
       const q = await c.query("insert into public.quotes (application_id, status) values ($1,'issued') returning id", [appId]);
       const r = await c.query(
-        "insert into public.supply_contracts (application_id, status, quote_id) values ($1,'issued',$2) returning id",
+        "insert into public.supply_contracts (application_id, quote_id) values ($1,$2) returning id",
         [appId, q.rows[0].id],
       );
+      await c.query("update public.supply_contracts set status='issued' where id=$1", [r.rows[0].id]);
       await c.query("delete from public.quotes where id=$1", [q.rows[0].id]);
       const row = await c.query("select quote_id from public.supply_contracts where id=$1", [r.rows[0].id]);
       expect(row.rows[0].quote_id).toBeNull();
+    });
+  });
+
+  test("issued: 다른 견적으로 변경·draft 되돌리기·terms_version 변경 거부", async () => {
+    await inRollbackTx(c, async () => {
+      const appId = await seed();
+      const id = await issued(appId);
+      await asService(c);
+      const q = await c.query("insert into public.quotes (application_id, status) values ($1,'issued') returning id", [appId]);
+      await expect(
+        c.query("update public.supply_contracts set quote_id=$2 where id=$1", [id, q.rows[0].id]),
+      ).rejects.toThrow("발행된 계약서는 수정할 수 없습니다");
+    });
+    await inRollbackTx(c, async () => {
+      const id = await issued(await seed());
+      await expect(
+        c.query("update public.supply_contracts set status='draft' where id=$1", [id]),
+      ).rejects.toThrow("발행된 계약서는 수정할 수 없습니다");
+    });
+    await inRollbackTx(c, async () => {
+      const id = await issued(await seed());
+      await expect(
+        c.query("update public.supply_contracts set terms_version='2030-01' where id=$1", [id]),
+      ).rejects.toThrow("발행된 계약서는 수정할 수 없습니다");
+    });
+  });
+
+  test("사용자 INSERT 는 status='issued' 로 넣어도 draft, created_by 위조는 본인으로 덮어씀", async () => {
+    await inRollbackTx(c, async () => {
+      const appId = await seed();
+      await asUser(c, UID.sales1);
+      const r = await c.query(
+        `insert into public.supply_contracts (application_id, status, issued_at, terms_version, pdf_url, created_by)
+         values ($1,'issued',now(),'2026-01','x.pdf',$2) returning status, issued_at, terms_version, pdf_url, created_by`,
+        [appId, UID.sales2],
+      );
+      expect(r.rows[0]).toEqual({ status: "draft", issued_at: null, terms_version: null, pdf_url: null, created_by: UID.sales1 });
+    });
+  });
+
+  test("발행본을 만든 계정 완전 삭제 시 created_by 가 NULL 로(삭제 성공)", async () => {
+    await inRollbackTx(c, async () => {
+      const appId = await seed();
+      await asPostgres(c);
+      const r = await c.query(
+        "insert into public.supply_contracts (application_id, created_by) values ($1,$2) returning id",
+        [appId, UID.sales2],
+      );
+      const id = r.rows[0].id as string;
+      await c.query("update public.supply_contracts set status='issued' where id=$1", [id]);
+      await c.query("delete from public.profiles where id=$1", [UID.sales2]);
+      const after = await c.query("select created_by from public.supply_contracts where id=$1", [id]);
+      expect(after.rows[0].created_by).toBeNull();
     });
   });
 

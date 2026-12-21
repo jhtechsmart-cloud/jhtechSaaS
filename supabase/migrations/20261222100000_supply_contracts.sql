@@ -11,7 +11,7 @@ create table public.supply_contracts (
   details jsonb not null default '{}',
   terms_version text,
   pdf_url text,
-  created_by uuid references public.profiles (id),
+  created_by uuid references public.profiles (id) on delete set null,
   created_at timestamptz not null default now(),
   issued_at timestamptz,
   constraint supply_contracts_app_version_key unique (application_id, version)
@@ -51,7 +51,15 @@ begin
       || '-' || case when v >= 100000 then v::text else lpad(v::text, 5, '0') end;
   end if;
   new.created_at := now();
-  if new.created_by is null then new.created_by := auth.uid(); end if;
+  -- 신규 행은 항상 draft — 발행은 draft→issued 전환 UPDATE로만(직접 INSERT 발행 차단).
+  new.status := 'draft';
+  new.issued_at := null;
+  new.terms_version := null;
+  new.pdf_url := null;
+  -- 사용자 세션이면 작성자를 본인으로 강제(위조 차단). service_role/postgres(auth.uid() null)만 전달값 유지.
+  if auth.uid() is not null then
+    new.created_by := auth.uid();
+  end if;
   return new;
 end; $$;
 create trigger supply_contracts_bi before insert on public.supply_contracts
