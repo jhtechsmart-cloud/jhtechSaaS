@@ -149,6 +149,9 @@ function normalizeBizNo(raw: string | null | undefined): string {
   return digits.length === 10 ? digits : "";
 }
 
+// 자동채움 값이 스키마 상한을 넘어 첫 저장부터 실패하지 않도록 자른다.
+const clamp = (v: string, max: number) => v.slice(0, max);
+
 const emptyPayment = () => ({ method: "", amount: null, date: null, note: "" });
 
 export function buildSupplyContractPrefill(input: ContractPrefillInput): {
@@ -157,23 +160,25 @@ export function buildSupplyContractPrefill(input: ContractPrefillInput): {
 } {
   const { company, application, quote, categoryByEquipmentId, today } = input;
 
-  const [address1, address2] = splitAddress(company?.address ?? application.address ?? "");
+  const [rawAddr1, rawAddr2] = splitAddress(company?.address ?? application.address ?? "");
+  const address1 = clamp(rawAddr1, 80);
+  const address2 = clamp(rawAddr2, 80);
   const buyer = company
     ? {
-        name: company.name,
-        ceo: company.ceo ?? "",
+        name: clamp(company.name, 100),
+        ceo: clamp(company.ceo ?? "", 50),
         address1,
         address2,
         bizNo: normalizeBizNo(company.biz_no),
-        phone: company.phone ?? "",
+        phone: clamp(company.phone ?? "", 30),
       }
     : {
-        name: application.company,
+        name: clamp(application.company, 100),
         ceo: "",
         address1,
         address2,
         bizNo: normalizeBizNo(application.biz_no),
-        phone: application.contact_phone ?? application.phone ?? "",
+        phone: clamp(application.contact_phone ?? application.phone ?? "", 30),
       };
 
   let truncated = false;
@@ -182,7 +187,7 @@ export function buildSupplyContractPrefill(input: ContractPrefillInput): {
     ? [
         ...quote.options.filter((o) => o.kind === "included"),
         ...quote.options.filter((o) => o.kind === "extra"),
-      ].map((o) => o.name)
+      ].map((o) => clamp(o.name, 45))
     : [];
 
   let items: SupplyContractDetails["items"];
@@ -190,8 +195,8 @@ export function buildSupplyContractPrefill(input: ContractPrefillInput): {
   if (equipmentLines.length > 0) {
     if (equipmentLines.length > MAX_ITEMS) truncated = true;
     items = equipmentLines.slice(0, MAX_ITEMS).map((l) => ({
-      category: (l.equipmentId && categoryByEquipmentId?.[l.equipmentId]) || "",
-      model: l.name,
+      category: clamp((l.equipmentId && categoryByEquipmentId?.[l.equipmentId]) || "", 40),
+      model: clamp(l.name, 60),
       qty: `${l.quantity}set`,
       details: [],
     }));
@@ -200,7 +205,7 @@ export function buildSupplyContractPrefill(input: ContractPrefillInput): {
     items[0].details = optionNames.slice(0, MAX_DETAIL_LINES);
   } else {
     const model = quote?.items[0]?.name ?? quote?.options[0]?.name ?? "";
-    items = [{ category: "", model, qty: "1set", details: [] }];
+    items = [{ category: "", model: clamp(model, 60), qty: "1set", details: [] }];
   }
 
   const details: SupplyContractDetails = {

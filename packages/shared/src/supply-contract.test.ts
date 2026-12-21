@@ -134,6 +134,22 @@ describe("buildSupplyContractPrefill", () => {
     expect(details.items).toEqual([{ category: "", model: "", qty: "1set", details: [] }]);
   });
 
+  it("너무 긴 값은 스키마 상한으로 잘려 첫 저장이 통과", () => {
+    const long = "가".repeat(200);
+    const { details } = buildSupplyContractPrefill({
+      company: { ...company, name: long, address: "나".repeat(300) },
+      application,
+      quote: baseQuote([line(long, { equipmentId: EQ })], [line(long, { kind: "included" })]),
+      categoryByEquipmentId: { [EQ]: long },
+      today: "2026-12-22",
+    });
+    expect(details.items[0].model).toHaveLength(60);
+    expect(details.items[0].category).toHaveLength(40);
+    expect(details.items[0].details[0]).toHaveLength(45);
+    expect(details.buyer.address2.length).toBeLessThanOrEqual(80);
+    expect(SupplyContractDetailsSchema.safeParse(details).success).toBe(true);
+  });
+
   it("장비 4개면 3행 + truncated", () => {
     const items = Array.from({ length: 4 }, (_, i) => line(`장비${i}`, { equipmentId: EQ }));
     const { details, truncated } = buildSupplyContractPrefill({ company, application, quote: baseQuote(items, []), today: "2026-12-22" });
