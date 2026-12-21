@@ -236,3 +236,177 @@ describe("supply_contracts — 삭제·버킷", () => {
     });
   });
 });
+
+// ---- 작성·발행 RPC + PDF 잡 ----
+// 예외 후에도 트랜잭션이 계속되도록 savepoint 로 감싸 거부 단언.
+async function expectRejects(sql: string, params: unknown[], msg: string): Promise<void> {
+  await c.query("savepoint sp");
+  await expect(c.query(sql, params)).rejects.toThrow(msg);
+  await c.query("rollback to savepoint sp");
+}
+
+const PAY = Object.fromEntries(
+  ["deposit", "interim1", "interim2", "interim3", "balance", "vat"].map((k) => [k, { method: "", amount: null, date: null, note: "" }]),
+);
+function det(over: Record<string, unknown> = {}): string {
+  return JSON.stringify({
+    items: [{ category: "프린터", model: "M1", qty: "1set", details: ["a", "b"] }],
+    specialNotes: [],
+    payments: PAY,
+    ...over,
+  });
+}
+const UP = "select public.upsert_supply_contract($1,$2::jsonb,$3) as id";
+
+async function seedQuote(appId: string, status = "issued", version = 1): Promise<string> {
+  await asPostgres(c);
+  const q = await c.query(
+    "insert into public.quotes (application_id, version, status) values ($1,$2,$3) returning id",
+    [appId, version, status],
+  );
+  return q.rows[0].id as string;
+}
+
+describe("supply_contracts — upsert/issue RPC", () => {
+  test("upsert: draft v1 생성, 재호출은 같은 id(제자리 갱신), 최신 발행 견적 연결", async () => {
+    await inRollbackTx(c, async () => {
+      const appId = await seed();
+      await seedQuote(appId, "issued", 1);
+      const q2 = await seedQuote(appId, "issued", 2);
+      await seedQuote(appId, "draft", 3);
+      await asUser(c, UID.sales1);
+      const a = (await c.query(UP, [appId, det(), null])).rows[0].id as string;
+      const b = (await c.query(UP, [appId, det({ specialNotes: ["x"] }), null])).rows[0].id as string;
+      expect(b).toBe(a);
+      const row = (await c.query("select status, version, quote_id, details from public.supply_contracts where id=$1", [a])).rows[0];
+      expect(row.status).toBe("draft");
+      expect(row.version).toBe(1);
+      expect(row.quote_id).toBe(q2);
+      expect(row.details.specialNotes).toEqual(["x"]);
+    });
+  });
+
+  test("issue: issued + jobs contract_pdf 1건, 발행 후 upsert 는 v2 draft(seq_no 동일, 견적 상속)", async () => {
+    await inRollbackTx(c, async () => {
+      const appId = await seed();
+      const q1 = await seedQuote(appId, "issued", 1);
+      await asUser(c, UID.sales1);
+      const id = (await c.query(UP, [appId, det(), null])).rows[0].id as string;
+      await c.query("select public.issue_supply_contract($1)", [id]);
+      const row = (await c.query("select status, terms_version, issued_at, seq_no from public.supply_contracts where id=$1", [id])).rows[0];
+      expect(row.status).toBe("issued");
+      expect(row.terms_version).toBe("2026-01");
+      expect(row.issued_at).not.toBeNull();
+      await asService(c);
+      const jobs = await c.query("select payload from public.jobs where type='contract_pdf'");
+      expect(jobs.rowCount).toBe(1);
+      expect(jobs.rows[0].payload.supply_contract_id).toBe(id);
+      await asUser(c, UID.sales1);
+      const v2 = (await c.query(UP, [appId, det(), null])).rows[0].id as string;
+      expect(v2).not.toBe(id);
+      const r2 = (await c.query("select status, version, seq_no, quote_id from public.supply_contracts where id=$1", [v2])).rows[0];
+      expect(r2.status).toBe("draft");
+      expect(r2.version).toBe(2);
+      expect(r2.seq_no).toBe(row.seq_no);
+      expect(r2.quote_id).toBe(q1);
+      // 이미 발행된 계약서 재발행은 거부
+      await expect(c.query("select public.issue_supply_contract($1)", [id])).rejects.toThrow("작성 중인 계약서만 발행할 수 있습니다");
+    });
+  });
+
+  test("타 담당 영업 upsert/issue 거부", async () => {
+    await inRollbackTx(c, async () => {
+      const appId = await seed();
+      await seedQuote(appId);
+      await asUser(c, UID.sales1);
+      const id = (await c.query(UP, [appId, det(), null])).rows[0].id as string;
+      await asUser(c, UID.sales2);
+      await expectRejects(UP, [appId, det(), null], "접근 권한");
+      await expect(c.query("select public.issue_supply_contract($1)", [id])).rejects.toThrow();
+    });
+  });
+
+  test("quotes.write 없는 배정자 거부", async () => {
+    await inRollbackTx(c, async () => {
+      const appId = await seed();
+      await seedQuote(appId);
+      await asPostgres(c);
+      await c.query("update public.profiles set permissions='{}' where id=$1", [UID.sales1]);
+      await asUser(c, UID.sales1);
+      await expectRejects(UP, [appId, det(), null], "권한");
+    });
+  });
+
+  test("발행 견적이 없으면(draft 견적만) 예외", async () => {
+    await inRollbackTx(c, async () => {
+      const appId = await seed();
+      await seedQuote(appId, "draft");
+      await asUser(c, UID.sales1);
+      await expectRejects(UP, [appId, det(), null], "발행된 견적이 있어야 계약서를 만들 수 있습니다");
+    });
+  });
+
+  test("서버 검증: 상세내역 합 7줄·품목 4행·품목 0행·특기 4줄·payments 키 누락 예외", async () => {
+    await inRollbackTx(c, async () => {
+      const appId = await seed();
+      await seedQuote(appId);
+      await asUser(c, UID.sales1);
+      const it = (n: number) => ({ category: "", model: "m", qty: "1", details: Array.from({ length: n }, (_, i) => `d${i}`) });
+      await expectRejects(UP, [appId, det({ items: [it(4), it(3)] }), null], "상세내역");
+      await expectRejects(UP, [appId, det({ items: [it(0), it(0), it(0), it(0)] }), null], "품목");
+      await expectRejects(UP, [appId, det({ items: [] }), null], "품목");
+      await expectRejects(UP, [appId, det({ specialNotes: ["1", "2", "3", "4"] }), null], "특기사항");
+      const { vat: _vat, ...rest } = PAY as Record<string, unknown>;
+      await expectRejects(UP, [appId, det({ payments: rest }), null], "대금");
+      // 경계: 합 6줄은 통과
+      await c.query(UP, [appId, det({ items: [it(3), it(3)] }), null]);
+    });
+  });
+
+  test("p_quote_id: 다른 의뢰/draft 견적은 거부, 같은 의뢰 발행 견적은 채택·유지", async () => {
+    await inRollbackTx(c, async () => {
+      const appId = await seed();
+      const q1 = await seedQuote(appId, "issued", 1);
+      await seedQuote(appId, "issued", 2);
+      const qd = await seedQuote(appId, "draft", 3);
+      await asPostgres(c);
+      const other = await c.query(
+        "insert into public.applications (company, email, assignee_id) values ('타사','o@x.com',$1) returning id",
+        [UID.sales1],
+      );
+      const qo = await seedQuote(other.rows[0].id as string);
+      await asUser(c, UID.sales1);
+      await expectRejects(UP, [appId, det(), qo], "견적");
+      await expectRejects(UP, [appId, det(), qd], "견적");
+      const id = (await c.query(UP, [appId, det(), q1])).rows[0].id as string;
+      expect((await c.query("select quote_id from public.supply_contracts where id=$1", [id])).rows[0].quote_id).toBe(q1);
+      // p_quote_id 생략 시 기존 값 유지
+      await c.query(UP, [appId, det(), null]);
+      expect((await c.query("select quote_id from public.supply_contracts where id=$1", [id])).rows[0].quote_id).toBe(q1);
+    });
+  });
+
+  test("company_id = applications.company_id", async () => {
+    await inRollbackTx(c, async () => {
+      const appId = await seed();
+      await seedQuote(appId);
+      await asPostgres(c);
+      const co = await c.query("insert into public.companies (name) values ('고객사') returning id");
+      await c.query("update public.applications set company_id=$2 where id=$1", [appId, co.rows[0].id]);
+      await asUser(c, UID.sales1);
+      const id = (await c.query(UP, [appId, det(), null])).rows[0].id as string;
+      expect((await c.query("select company_id from public.supply_contracts where id=$1", [id])).rows[0].company_id).toBe(co.rows[0].id);
+    });
+  });
+
+  test("함수 권한: anon 실행 불가, authenticated 가능", async () => {
+    await asPostgres(c);
+    for (const fn of ["upsert_supply_contract(uuid,jsonb,uuid)", "issue_supply_contract(uuid)"]) {
+      const r = await c.query(
+        "select has_function_privilege('anon', $1, 'execute') as a, has_function_privilege('authenticated', $1, 'execute') as u",
+        [`public.${fn}`],
+      );
+      expect(r.rows[0]).toEqual({ a: false, u: true });
+    }
+  });
+});
