@@ -36,8 +36,8 @@ export default async function SupplyContractPage({ params }: { params: Promise<{
         ← 의뢰로
       </Link>
       <h1 className="text-h1 font-semibold text-text">상품공급계약서 — {data.companyName}</h1>
-      {/* key: 저장·발행으로 서버 상태가 바뀌면 폼 상태를 새로 시작 */}
-      <SupplyContractForm key={`${data.contractId}:${data.status}:${data.version}`} applicationId={id} data={data} />
+      {/* key: 발행 잠금·새 버전 진입 때만 폼을 새로 시작. 신규→임시저장(같은 버전)은 재마운트하면 저장 안내가 사라지므로 제외 */}
+      <SupplyContractForm key={`${data.status === "issued" ? "issued" : "open"}:${data.version}`} applicationId={id} data={data} />
     </section>
   );
 }
