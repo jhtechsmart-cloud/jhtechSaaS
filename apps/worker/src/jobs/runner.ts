@@ -3,6 +3,7 @@ import type { MailSender, WpPublisher } from "@jhtechsaas/shared";
 import { claimNextJob, completeJob, failJob, releaseJob, touchJob } from "./queue";
 import { processQuotePdfJob } from "./quote-pdf";
 import { processReleasePdfJob } from "./release-pdf";
+import { processContractPdfJob } from "./contract-pdf";
 import { processEmailJob } from "./email";
 import { processServiceReportPdfJob } from "./service-report-pdf";
 import { processServiceReportEmailJob } from "./service-report-email";
@@ -32,6 +33,9 @@ export async function runOnce(supabase: SupabaseClient, deps: RunDeps = {}): Pro
         break;
       case "release_pdf":
         await processReleasePdfJob(supabase, job.payload);
+        break;
+      case "contract_pdf":
+        await processContractPdfJob(supabase, job.payload);
         break;
       case "email":
         if (!deps.mailSender) throw new Error("MailSender 미주입 — 워커 메일 설정 누락");
