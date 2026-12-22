@@ -420,6 +420,7 @@ export default async function ApplicationDetailPage({
             lastSend={lastSend}
             companyName={str(r.company)}
             canReleaseOrder={canReleaseOrder}
+            canContract={canQuote}
             hasIssuedQuote={hasIssuedQuote}
           />
           <SalesLogPlaceholder />

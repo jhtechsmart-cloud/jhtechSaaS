@@ -10,7 +10,7 @@ export function QuoteSummaryPanel({
   applicationId, quoteId, quoteNo, statusLabel, equipmentSubtotal, optionSubtotal, items, options, total,
   issuedAtLabel, validUntilLabel, assigneeName, email, phone, pdfReady, canReissue, preview, canWrite,
   isIssued, canEmail, emailStatus, lastSend, companyName,
-  canReleaseOrder, hasIssuedQuote,
+  canReleaseOrder, hasIssuedQuote, canContract,
 }: {
   applicationId: string; quoteId: string | null; quoteNo: string | null; statusLabel: string;
   equipmentSubtotal: number; optionSubtotal: number; items: LineRow[]; options: LineRow[]; total: string;
@@ -25,6 +25,7 @@ export function QuoteSummaryPanel({
   companyName?: string | null; // 메일 프리필용 신청기업명
   canReleaseOrder?: boolean; // release_orders.write — 출고의뢰서 버튼 노출
   hasIssuedQuote?: boolean; // 발행 견적 존재 — 출고의뢰서 진입 전제
+  canContract?: boolean; // quotes.write — 상품공급계약서 버튼 노출(발행 견적 필요)
 }) {
   return (
     // sticky는 부모 컬럼이 담당(영업일지와 함께 한 덩어리로 고정 → 겹침 방지).
@@ -89,15 +90,26 @@ export function QuoteSummaryPanel({
           </div>
         )}
         {/* 출고의뢰서 — 발행 견적이 있으면(보던 버전 무관) 노출. 견적 문서(수정·PDF·메일)와 결이 달라 구분선 아래 별도 산출물로. */}
-        {canReleaseOrder && hasIssuedQuote && (
-          <div className="mt-2 border-t border-border pt-2">
-            <Link
-              href={`/admin/applications/${applicationId}/release-order`}
-              className="block rounded-md border border-accent py-2 text-center text-small font-semibold text-accent hover:bg-mint"
-              data-testid="release-order-link"
-            >
-              출고의뢰서
-            </Link>
+        {((canReleaseOrder && hasIssuedQuote) || (canContract && hasIssuedQuote)) && (
+          <div className="mt-2 flex flex-col gap-2 border-t border-border pt-2">
+            {canReleaseOrder && hasIssuedQuote && (
+              <Link
+                href={`/admin/applications/${applicationId}/release-order`}
+                className="block rounded-md border border-accent py-2 text-center text-small font-semibold text-accent hover:bg-mint"
+                data-testid="release-order-link"
+              >
+                출고의뢰서
+              </Link>
+            )}
+            {canContract && hasIssuedQuote && (
+              <Link
+                href={`/admin/applications/${applicationId}/contract`}
+                className="block rounded-md border border-accent py-2 text-center text-small font-semibold text-accent hover:bg-mint"
+                data-testid="contract-link"
+              >
+                계약서
+              </Link>
+            )}
           </div>
         )}
         <div className="mt-3 flex flex-col gap-1 border-t border-border pt-3 text-small">
