@@ -10,6 +10,10 @@ let logoCutterUri: string | null = null;
 let logoPrinterUri: string | null = null;
 let topBannerUri: string | null = null;
 let modelFontUri: string | null = null;
+let contractTitleFontUri: string | null = null;
+let contractBorderUri: string | null = null;
+let contractOrnamentUri: string | null = null;
+let contractFooterLogoUri: string | null = null;
 
 async function toDataUri(relPath: string, mime: string): Promise<string> {
   const abs = fileURLToPath(new URL(`../../assets/${relPath}`, import.meta.url));
@@ -51,4 +55,23 @@ export async function getTopBannerDataUri(): Promise<string> {
 export async function getModelFontDataUri(): Promise<string> {
   if (!modelFontUri) modelFontUri = await toDataUri("Arimo-BoldItalic.ttf", "font/ttf");
   return modelFontUri;
+}
+
+// 상품공급계약서 — 제목 명조(Noto Serif KR Bold, OFL, 제목 글자만 서브셋)와 양식에서 추출한
+// 테두리(전면)·제목 장식·하단 로고 이미지.
+export async function getContractTitleFontDataUri(): Promise<string> {
+  if (!contractTitleFontUri) contractTitleFontUri = await toDataUri("NotoSerifKR-Bold-subset.otf", "font/otf");
+  return contractTitleFontUri;
+}
+export async function getContractBorderDataUri(): Promise<string> {
+  if (!contractBorderUri) contractBorderUri = await toDataUri("contract-border.png", "image/png");
+  return contractBorderUri;
+}
+export async function getContractOrnamentDataUri(): Promise<string> {
+  if (!contractOrnamentUri) contractOrnamentUri = await toDataUri("contract-ornament.png", "image/png");
+  return contractOrnamentUri;
+}
+export async function getContractFooterLogoDataUri(): Promise<string> {
+  if (!contractFooterLogoUri) contractFooterLogoUri = await toDataUri("contract-footer-logo.png", "image/png");
+  return contractFooterLogoUri;
 }
