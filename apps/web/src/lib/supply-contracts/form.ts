@@ -1,5 +1,5 @@
 // 상품공급계약서 작성 폼 순수 로직 — 저장 권위는 서버 RPC, 여기선 표시·병합만 담당.
-import { contractTotals, PAYMENT_KEYS, type SupplyContractDetails } from "@jhtechsaas/shared";
+import { can, contractTotals, PAYMENT_KEYS, type SupplyContractDetails } from "@jhtechsaas/shared";
 
 // 입력된 대금 금액의 합(빈 칸은 0).
 export function paymentsSum(details: SupplyContractDetails): number {
@@ -24,4 +24,13 @@ export function mergeQuoteReload(
     amount: reloaded.amount,
     deliveryDate: reloaded.deliveryDate,
   };
+}
+
+// 계약서 접근 스코프 — 배정 본인 OR applications.view_all(슈퍼 권한 포함). 의뢰 열람(claim 풀 등)보다 좁다.
+export function canAccessContractScope(
+  assigneeId: string | null,
+  userId: string,
+  permissions: readonly string[],
+): boolean {
+  return can(permissions, "applications.view_all") || (assigneeId !== null && assigneeId === userId);
 }

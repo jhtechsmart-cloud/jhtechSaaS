@@ -1,8 +1,9 @@
 import { test, expect, type Page } from "@playwright/test";
 
-// 장비출고의뢰서 작성 E2E (Phase 3b).
-// REST(service_role)로 의뢰 + 발행 견적(설치일 포함) 시드 → admin 로그인 → 의뢰 상세 →
-// '출고의뢰서' 진입 → 자동채움 확인 + 체크박스 입력 → 임시저장 → 발행 → 출고의뢰서 화면에서 발행 배너 확인.
+// 상품공급계약서 작성 E2E.
+// REST(service_role)로 고객 미연결 의뢰(admin 배정) + 발행 견적 시드 → admin 로그인 → 의뢰 상세 →
+// '계약서' 진입 → 자동채움·대금 경고·임시저장·발행 잠금·수정(새 버전) V2 확인,
+// 별도 영업 계정(해당 의뢰 담당 아님·view_all 없음)은 계약서 URL 접근 시 '찾을 수 없음'.
 const LOCAL_SUPABASE_URL = "http://127.0.0.1:54321";
 const LOCAL_SERVICE_ROLE_KEY =
   "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU";
@@ -47,12 +48,21 @@ async function login(page: Page, email = ADMIN_EMAIL, password = ADMIN_PASSWORD)
 test.describe.serial("상품공급계약서 작성 E2E", () => {
   test.beforeAll(async () => {
     await cleanup();
-    // 고객 미연결(company_id null) 의뢰 — 갑 정보는 의뢰 신청 정보로 채워져야 한다. 담당자 미배정(admin만 열람).
+    // 고객 미연결(company_id null) 의뢰 — 갑 정보는 의뢰 신청 정보로 채워져야 한다.
+    // 담당자 = admin. (미배정이면 영업의 applications.claim으로 의뢰가 읽혀 step 7이 성립하지 않는다.)
+    // profiles에는 email이 없어 auth admin API로 admin 계정 id를 찾는다(profiles.id = auth.users.id).
+    const usersRes = await fetch(`${LOCAL_SUPABASE_URL}/auth/v1/admin/users?per_page=200`, {
+      headers: { apikey: LOCAL_SERVICE_ROLE_KEY, Authorization: `Bearer ${LOCAL_SERVICE_ROLE_KEY}` },
+    });
+    const adminId = ((await usersRes.json()) as { users: Array<{ id: string; email: string }> }).users.find(
+      (u) => u.email === ADMIN_EMAIL,
+    )?.id;
+    if (!adminId) throw new Error("admin 계정 조회 실패");
     const appRes = await rest("applications", {
       method: "POST",
       headers: { Prefer: "return=representation" },
       body: JSON.stringify([
-        { company: APP_CO, biz_no: APP_BIZ, phone: "010-1234-5678", address: "서울시 강남구 1", status: "quoted", fields: {} },
+        { company: APP_CO, biz_no: APP_BIZ, phone: "010-1234-5678", address: "서울시 강남구 1", status: "quoted", fields: {}, assignee_id: adminId },
       ]),
     });
     if (!appRes.ok) throw new Error(`application 시드 실패: ${appRes.status} ${await appRes.text()}`);
@@ -137,7 +147,7 @@ test.describe.serial("상품공급계약서 작성 E2E", () => {
   });
 
   test("타 담당 영업은 계약서 URL 직접 접근 시 찾을 수 없음", async ({ page }) => {
-    // 담당 미배정 의뢰 → 영업(quotes.write, view_all 없음)은 행 스코프로 못 본다.
+    // admin 담당 의뢰 → 영업(quotes.write, view_all 없음, 담당 아님)은 계약서 스코프 밖.
     await login(page, SALES_EMAIL, SALES_PASSWORD);
     await page.goto(`/admin/applications/${appId}/contract`);
     await expect(page.getByText("찾을 수 없")).toBeVisible({ timeout: 20_000 });

@@ -2,7 +2,12 @@ import type { SupplyContractVersion } from "@/lib/supply-contracts/queries";
 import { ContractPdfButton } from "./ContractPdfButton";
 
 // 버전 목록(최신순) — 발행본은 PDF 열람 링크.
-export function ContractVersionList({ applicationId, versions }: { applicationId: string; versions: SupplyContractVersion[] }) {
+export function ContractVersionList({
+  applicationId, versions, latestIssuedId, latestReady, latestTimedOut,
+}: {
+  applicationId: string; versions: SupplyContractVersion[];
+  latestIssuedId: string | null; latestReady: boolean; latestTimedOut: boolean; // 최신 발행본만 폴링 상태 반영
+}) {
   if (versions.length === 0) return null;
   return (
     <section data-testid="contract-versions">
@@ -14,7 +19,12 @@ export function ContractVersionList({ applicationId, versions }: { applicationId
               <span className="font-semibold tabular-nums">V{v.version}</span>
               <span className="ml-2 text-muted">{v.status === "issued" ? "발행" : "임시저장"}</span>
             </span>
-            {v.status === "issued" && <ContractPdfButton applicationId={applicationId} contractId={v.id} initialReady={v.pdfReady} />}
+            {v.status === "issued" && <ContractPdfButton
+                applicationId={applicationId}
+                contractId={v.id}
+                ready={v.id === latestIssuedId ? latestReady : v.pdfReady}
+                timedOut={v.id === latestIssuedId ? latestTimedOut : true}
+              />}
           </li>
         ))}
       </ul>

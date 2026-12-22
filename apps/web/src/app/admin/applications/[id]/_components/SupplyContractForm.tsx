@@ -12,6 +12,7 @@ import { ContractPdfButton } from "./contract/ContractPdfButton";
 import { ContractVersionList } from "./contract/ContractVersionList";
 import { ItemsSection } from "./contract/ItemsSection";
 import { NotesStaffSection } from "./contract/NotesStaffSection";
+import { useContractPdfReady } from "./contract/useContractPdfReady";
 import { PaymentsSection } from "./contract/PaymentsSection";
 
 // 상품공급계약서 작성 폼 — 상태·저장 흐름만 담당(검증·변환은 lib/supply-contracts, 섹션은 contract/).
@@ -29,6 +30,8 @@ export function SupplyContractForm({ applicationId, data }: { applicationId: str
   const isIssued = data.status === "issued";
   const locked = isIssued && !editing;
   const latestIssued = data.versions.find((v) => v.status === "issued");
+
+  const pdf = useContractPdfReady(latestIssued?.id ?? null, latestIssued?.pdfReady ?? false);
 
   const patch = (p: Partial<SupplyContractDetails>) => setDetails((d) => ({ ...d, ...p }));
 
@@ -92,7 +95,7 @@ export function SupplyContractForm({ applicationId, data }: { applicationId: str
             발행됨 (V{data.version}){data.seqNo ? ` · ${data.seqNo}` : ""}. {editing ? "수정 중 — 저장하면 새 버전이 만들어집니다." : "발행본은 잠겨 있습니다."}
           </span>
           <span className="flex items-center gap-2">
-            {latestIssued && <ContractPdfButton applicationId={applicationId} contractId={latestIssued.id} initialReady={latestIssued.pdfReady} />}
+            {latestIssued && <ContractPdfButton applicationId={applicationId} contractId={latestIssued.id} ready={pdf.ready} timedOut={pdf.timedOut} />}
             {!editing && (
               <button type="button" onClick={() => setEditing(true)} className="rounded-full border border-accent px-5 py-2 text-small font-semibold text-accent hover:bg-surface" data-testid="contract-edit">
                 수정(새 버전)
@@ -134,7 +137,13 @@ export function SupplyContractForm({ applicationId, data }: { applicationId: str
         </div>
       )}
 
-      <ContractVersionList applicationId={applicationId} versions={data.versions} />
+      <ContractVersionList
+        applicationId={applicationId}
+        versions={data.versions}
+        latestIssuedId={latestIssued?.id ?? null}
+        latestReady={pdf.ready}
+        latestTimedOut={pdf.timedOut}
+      />
     </div>
   );
 }

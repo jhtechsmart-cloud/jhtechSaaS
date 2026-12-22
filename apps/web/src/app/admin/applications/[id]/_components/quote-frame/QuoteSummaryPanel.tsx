@@ -90,7 +90,7 @@ export function QuoteSummaryPanel({
           </div>
         )}
         {/* 출고의뢰서 — 발행 견적이 있으면(보던 버전 무관) 노출. 견적 문서(수정·PDF·메일)와 결이 달라 구분선 아래 별도 산출물로. */}
-        {((canReleaseOrder && hasIssuedQuote) || (canContract && hasIssuedQuote)) && (
+        {hasIssuedQuote && (canReleaseOrder || canContract) && (
           <div className="mt-2 flex flex-col gap-2 border-t border-border pt-2">
             {canReleaseOrder && hasIssuedQuote && (
               <Link

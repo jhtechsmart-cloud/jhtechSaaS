@@ -20,7 +20,7 @@ export function Field({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className={`${INPUT} ${mono ? "tabular-nums" : ""}`}
+        className={`${INPUT} ${mono || type === "date" ? "tabular-nums" : ""}`}
       />
     </div>
   );
@@ -66,7 +66,7 @@ export function CellInput({
         value={value}
         placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full rounded-lg border border-border bg-surface px-2 py-1.5 text-small text-text outline-none focus:border-accent-ring disabled:opacity-50"
+        className={`${INPUT} ${type === "date" ? "tabular-nums" : ""}`}
       />
     </>
   );

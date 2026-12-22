@@ -38,6 +38,7 @@ import { InstallSurvey } from "./_components/quote-frame/InstallSurvey";
 import { SitePhotos } from "./_components/quote-frame/SitePhotos";
 import { SelectedEquipment } from "./_components/quote-frame/SelectedEquipment";
 import { OptionLists } from "./_components/quote-frame/OptionLists";
+import { canAccessContractScope } from "@/lib/supply-contracts/form";
 import { QuoteSummaryPanel } from "./_components/quote-frame/QuoteSummaryPanel";
 import { SpecialNotesPlaceholder, SalesLogPlaceholder } from "./_components/quote-frame/Placeholders";
 
@@ -420,7 +421,7 @@ export default async function ApplicationDetailPage({
             lastSend={lastSend}
             companyName={str(r.company)}
             canReleaseOrder={canReleaseOrder}
-            canContract={canQuote}
+            canContract={canQuote && canAccessContractScope(r.assignee_id as string | null, access.userId, access.permissions)}
             hasIssuedQuote={hasIssuedQuote}
           />
           <SalesLogPlaceholder />

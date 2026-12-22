@@ -7,6 +7,8 @@ import {
   type SupplyContractDetails,
 } from "@jhtechsaas/shared";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { requireQuotesWrite } from "@/lib/auth/guard";
+import { canAccessContractScope } from "./form";
 import { todayKst } from "@/lib/format/kst";
 
 type SupabaseServer = Awaited<ReturnType<typeof createSupabaseServerClient>>;
@@ -89,6 +91,7 @@ async function fetchCategoryNames(supabase: SupabaseServer, equipmentIds: string
 }
 
 type AppRow = {
+  assignee_id: string | null;
   company: string;
   phone: string | null;
   address: string | null;
@@ -129,7 +132,7 @@ async function buildPrefill(supabase: SupabaseServer, app: AppRow, quote: Issued
   });
 }
 
-const APP_COLUMNS = "company, phone, address, biz_no, company_id";
+const APP_COLUMNS = "assignee_id, company, phone, address, biz_no, company_id";
 
 // 작성 폼 데이터 — 계약서 행이 없으면 견적 기반 자동채움, 있으면 최신 버전 값.
 // 의뢰 접근 불가(RLS가 행을 안 줌) → null.
@@ -139,6 +142,9 @@ export async function loadSupplyContractForForm(applicationId: string): Promise<
   const { data: appData } = await supabase.from("applications").select(APP_COLUMNS).eq("id", applicationId).maybeSingle();
   if (!appData) return null;
   const app = appData as AppRow;
+  // 계약서 스코프(배정 본인 OR view_all) — 의뢰는 보여도(claim 풀 등) 계약서는 못 본다.
+  const access = await requireQuotesWrite();
+  if (access.status === "forbidden" || !canAccessContractScope(app.assignee_id, access.userId, access.permissions)) return null;
 
   const quote = await fetchLatestIssuedQuote(supabase, applicationId);
 
