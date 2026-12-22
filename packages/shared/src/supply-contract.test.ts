@@ -158,6 +158,15 @@ describe("buildSupplyContractPrefill", () => {
   });
 });
 
+describe("자동채움 자르기", () => {
+  it("상한 경계의 이모지는 서로게이트 쌍을 쪼개지 않는다", () => {
+    const name = "가".repeat(99) + "😀"; // UTF-16 길이 101
+    const { details } = buildSupplyContractPrefill({ company: { ...company, name }, application, quote: null, today: "2026-12-22" });
+    expect(details.buyer.name).toBe("가".repeat(99));
+    expect(SupplyContractDetailsSchema.safeParse(details).success).toBe(true);
+  });
+});
+
 describe("SupplyContractDetailsSchema", () => {
   const ok = (): SupplyContractDetails =>
     buildSupplyContractPrefill({ company, application, quote: null, today: "2026-12-22" }).details;

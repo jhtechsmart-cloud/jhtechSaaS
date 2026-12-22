@@ -21,6 +21,23 @@ export const MAX_DETAIL_LINES = 6;
 export const MAX_ITEMS = 3;
 export const MAX_SPECIAL_NOTES = 3;
 
+// 입력 길이 상한 — 스키마와 화면 입력칸(maxLength)이 같은 값을 쓰도록 한 곳에서 관리.
+export const CONTRACT_LIMITS = {
+  buyerName: 100,
+  ceo: 50,
+  address: 80,
+  phone: 30,
+  category: 40,
+  model: 60,
+  qty: 10,
+  detail: 45,
+  payMethod: 20,
+  payNote: 30,
+  specialNote: 60,
+  staff: 20,
+  moneyDigits: 13,
+} as const;
+
 // 공급자(을) 고정 문구 — 계약서 1쪽 우하단 서명란.
 export const CONTRACT_SUPPLIER = {
   lines: [
@@ -38,30 +55,30 @@ const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "날짜 형식은 YYYY-M
 const won = z.number().int().min(0);
 
 const PaymentSchema = z.object({
-  method: z.string().max(20),
+  method: z.string().max(CONTRACT_LIMITS.payMethod),
   amount: won.nullable(),
   date: dateStr.nullable(),
-  note: z.string().max(30),
+  note: z.string().max(CONTRACT_LIMITS.payNote),
 });
 
 export const SupplyContractDetailsSchema = z
   .object({
     buyer: z.object({
-      name: z.string().trim().min(1, "상호를 입력하세요").max(100),
-      ceo: z.string().max(50),
-      address1: z.string().max(80),
-      address2: z.string().max(80),
+      name: z.string().trim().min(1, "상호를 입력하세요").max(CONTRACT_LIMITS.buyerName),
+      ceo: z.string().max(CONTRACT_LIMITS.ceo),
+      address1: z.string().max(CONTRACT_LIMITS.address),
+      address2: z.string().max(CONTRACT_LIMITS.address),
       bizNo: z.string().regex(/^(\d{10})?$/, "사업자등록번호는 숫자 10자리"),
-      phone: z.string().max(30),
+      phone: z.string().max(CONTRACT_LIMITS.phone),
     }),
     amount: z.object({ supply: won, vat: won }),
     items: z
       .array(
         z.object({
-          category: z.string().max(40),
-          model: z.string().max(60),
-          qty: z.string().max(10),
-          details: z.array(z.string().max(45)),
+          category: z.string().max(CONTRACT_LIMITS.category),
+          model: z.string().max(CONTRACT_LIMITS.model),
+          qty: z.string().max(CONTRACT_LIMITS.qty),
+          details: z.array(z.string().max(CONTRACT_LIMITS.detail)),
         }),
       )
       .min(1)
@@ -75,8 +92,8 @@ export const SupplyContractDetailsSchema = z
       balance: PaymentSchema,
       vat: PaymentSchema,
     }),
-    specialNotes: z.array(z.string().max(60)).max(MAX_SPECIAL_NOTES),
-    staff: z.object({ buyer: z.string().max(20), supplier: z.string().max(20) }),
+    specialNotes: z.array(z.string().max(CONTRACT_LIMITS.specialNote)).max(MAX_SPECIAL_NOTES),
+    staff: z.object({ buyer: z.string().max(CONTRACT_LIMITS.staff), supplier: z.string().max(CONTRACT_LIMITS.staff) }),
     contractDate: dateStr,
   })
   .superRefine((v, ctx) => {
@@ -150,7 +167,12 @@ function normalizeBizNo(raw: string | null | undefined): string {
 }
 
 // 자동채움 값이 스키마 상한을 넘어 첫 저장부터 실패하지 않도록 자른다.
-const clamp = (v: string, max: number) => v.slice(0, max);
+// Zod max는 UTF-16 길이 기준 — 길이로 자르되 끝이 서로게이트 쌍의 앞절반이면 그 글자를 버린다.
+const clamp = (v: string, max: number) => {
+  const cut = v.slice(0, max);
+  const last = cut.charCodeAt(cut.length - 1);
+  return cut.length === max && last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut;
+};
 
 const emptyPayment = () => ({ method: "", amount: null, date: null, note: "" });
 

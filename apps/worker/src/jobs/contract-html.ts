@@ -404,7 +404,7 @@ th { font-weight: 700; font-size: 9.5pt; text-align: center; }
 .t3 td.det { padding: 0.7mm 3mm 0.7mm 4mm; white-space: normal; }
 .dr { display: flex; line-height: 1.38; }
 .dr .dl { display: block; flex: 1; white-space: nowrap; }
-.dr .dl.wrap { white-space: normal; padding-left: 4mm; text-indent: -4mm; }
+.dr .dl.wrap { white-space: normal; padding-left: 4mm; text-indent: -4mm; word-break: keep-all; overflow-wrap: anywhere; }
 .dr.pair .dl { flex: 0 0 50%; }
 .t3 tr.dl1 { height: 7.5mm; }
 .t3 th.spaced { font-size: 9.5pt; letter-spacing: 0.3mm; }
@@ -446,7 +446,7 @@ th { font-weight: 700; font-size: 9.5pt; text-align: center; }
 .terms { font-size: 8.4pt; line-height: 1.62; }
 .terms .article { margin-bottom: 4.1mm; }
 .terms h3 { font-size: 8.9pt; font-weight: 400; margin-bottom: 1.6mm; }
-.terms .pa { white-space: pre-wrap; text-align: justify; }
+.terms .pa { white-space: pre-wrap; text-align: justify; word-break: keep-all; overflow-wrap: anywhere; }
 .terms .l1 { padding-left: 6mm; text-indent: -3.6mm; }
 .terms .l2 { padding-left: 10.4mm; text-indent: -4.2mm; }
 .terms .l0 { padding-left: 2.6mm; }

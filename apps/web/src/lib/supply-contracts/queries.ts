@@ -210,6 +210,11 @@ export async function loadContractPrefillFromQuote(
   const supabase = await createSupabaseServerClient();
   const { data: appData } = await supabase.from("applications").select(APP_COLUMNS).eq("id", applicationId).maybeSingle();
   if (!appData) return { error: "의뢰를 찾을 수 없거나 접근 권한이 없습니다." };
+  // 계약서 스코프(배정 본인 OR view_all) — 폼 로드와 같은 가드.
+  const access = await requireQuotesWrite();
+  if (access.status === "forbidden" || !canAccessContractScope((appData as AppRow).assignee_id, access.userId, access.permissions)) {
+    return { error: "의뢰를 찾을 수 없거나 접근 권한이 없습니다." };
+  }
   const quote = await fetchLatestIssuedQuote(supabase, applicationId);
   if (!quote) return { error: "발행된 견적이 있어야 계약서를 만들 수 있습니다" };
   const pre = await buildPrefill(supabase, appData as AppRow, quote);

@@ -1,5 +1,5 @@
 "use client";
-import { MAX_DETAIL_LINES, MAX_ITEMS, type SupplyContractDetails } from "@jhtechsaas/shared";
+import { CONTRACT_LIMITS as L, MAX_DETAIL_LINES, MAX_ITEMS, type SupplyContractDetails } from "@jhtechsaas/shared";
 import { SectionHead } from "@/components/release-form-controls";
 import { CellInput, Field } from "./fields";
 
@@ -23,15 +23,15 @@ export function ItemsSection({ items, onChange }: { items: Item[]; onChange: (it
         {items.map((it, i) => (
           <div key={i} className="rounded-2xl border border-border p-3">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <Field label={`품목 ${i + 1} 분류`} value={it.category} onChange={(v) => patch(i, { category: v })} />
-              <Field label={`품목 ${i + 1} 모델`} value={it.model} onChange={(v) => patch(i, { model: v })} />
-              <Field label={`품목 ${i + 1} 수량`} value={it.qty} onChange={(v) => patch(i, { qty: v })} />
+              <Field label={`품목 ${i + 1} 분류`} maxLength={L.category} value={it.category} onChange={(v) => patch(i, { category: v })} />
+              <Field label={`품목 ${i + 1} 모델`} maxLength={L.model} value={it.model} onChange={(v) => patch(i, { model: v })} />
+              <Field label={`품목 ${i + 1} 수량`} maxLength={L.qty} value={it.qty} onChange={(v) => patch(i, { qty: v })} />
             </div>
             <div className="mt-3 flex flex-col gap-1.5">
               {it.details.map((d, j) => (
                 <div key={j} className="flex items-center gap-2">
                   <div className="min-w-0 flex-1">
-                    <CellInput label={`품목 ${i + 1} 상세 ${j + 1}`} value={d} onChange={(v) => setLine(i, j, v)} />
+                    <CellInput label={`품목 ${i + 1} 상세 ${j + 1}`} maxLength={L.detail} value={d} onChange={(v) => setLine(i, j, v)} />
                   </div>
                   <button type="button" className={BTN} aria-label={`품목 ${i + 1} 상세 ${j + 1} 삭제`} onClick={() => patch(i, { details: it.details.filter((_, k) => k !== j) })}>삭제</button>
                 </div>

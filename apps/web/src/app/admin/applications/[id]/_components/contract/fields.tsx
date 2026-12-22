@@ -1,14 +1,18 @@
 "use client";
 // 계약서 폼 공용 입력 — 라벨 연결(htmlFor/id)로 e2e·접근성 모두 getByLabel 가능.
 import { useId } from "react";
+import { CONTRACT_LIMITS } from "@jhtechsaas/shared";
+
+// 쉼표 포함 표시 길이 상한(13자리 → 쉼표 4개) — 자릿수 초과 입력을 화면에서 막는다.
+const MONEY_INPUT_MAX = CONTRACT_LIMITS.moneyDigits + Math.floor((CONTRACT_LIMITS.moneyDigits - 1) / 3);
 
 const INPUT =
   "w-full rounded-full border border-border bg-surface px-3 py-2 text-small text-text outline-none focus:border-accent-ring disabled:opacity-50";
 
 export function Field({
-  label, value, onChange, placeholder, type = "text", mono,
+  label, value, onChange, placeholder, type = "text", mono, maxLength,
 }: {
-  label: string; value: string; onChange: (v: string) => void; placeholder?: string; type?: "text" | "date"; mono?: boolean;
+  label: string; value: string; onChange: (v: string) => void; placeholder?: string; type?: "text" | "date"; mono?: boolean; maxLength?: number;
 }) {
   const id = useId();
   return (
@@ -20,6 +24,7 @@ export function Field({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
+        maxLength={maxLength}
         className={`${INPUT} ${mono || type === "date" ? "tabular-nums" : ""}`}
       />
     </div>
@@ -39,6 +44,7 @@ export function MoneyField({
       <input
         id={id}
         inputMode="numeric"
+        maxLength={MONEY_INPUT_MAX}
         value={value === null ? "" : value.toLocaleString("ko-KR")}
         onChange={(e) => {
           const digits = e.target.value.replace(/\D/g, "");
@@ -52,9 +58,9 @@ export function MoneyField({
 
 // 소형 입력(표 안) — 라벨은 화면에서 숨기고 스크린리더·테스트용으로만 둔다.
 export function CellInput({
-  label, value, onChange, type = "text", placeholder,
+  label, value, onChange, type = "text", placeholder, maxLength,
 }: {
-  label: string; value: string; onChange: (v: string) => void; type?: "text" | "date"; placeholder?: string;
+  label: string; value: string; onChange: (v: string) => void; type?: "text" | "date"; placeholder?: string; maxLength?: number;
 }) {
   const id = useId();
   return (
@@ -65,6 +71,7 @@ export function CellInput({
         type={type}
         value={value}
         placeholder={placeholder}
+        maxLength={maxLength}
         onChange={(e) => onChange(e.target.value)}
         className={`${INPUT} ${type === "date" ? "tabular-nums" : ""}`}
       />

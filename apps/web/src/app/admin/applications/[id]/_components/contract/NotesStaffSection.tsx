@@ -1,5 +1,5 @@
 "use client";
-import { MAX_SPECIAL_NOTES, type SupplyContractDetails } from "@jhtechsaas/shared";
+import { CONTRACT_LIMITS as L, MAX_SPECIAL_NOTES, type SupplyContractDetails } from "@jhtechsaas/shared";
 import { SectionHead } from "@/components/release-form-controls";
 import { CellInput, Field } from "./fields";
 
@@ -22,7 +22,7 @@ export function NotesStaffSection({
           {notes.map((n, i) => (
             <div key={i} className="flex items-center gap-2">
               <div className="min-w-0 flex-1">
-                <CellInput label={`특기사항 ${i + 1}`} value={n} onChange={(v) => onChange({ specialNotes: notes.map((x, k) => (k === i ? v : x)) })} />
+                <CellInput label={`특기사항 ${i + 1}`} maxLength={L.specialNote} value={n} onChange={(v) => onChange({ specialNotes: notes.map((x, k) => (k === i ? v : x)) })} />
               </div>
               <button type="button" className="rounded-full border border-border px-3 py-1 text-small text-muted hover:bg-mint-hover" aria-label={`특기사항 ${i + 1} 삭제`} onClick={() => onChange({ specialNotes: notes.filter((_, k) => k !== i) })}>삭제</button>
             </div>
@@ -35,8 +35,8 @@ export function NotesStaffSection({
       <section>
         <SectionHead title="전담 직원 · 계약일" en="STAFF" />
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <Field label="전담 직원 (갑)" value={details.staff.buyer} onChange={(v) => onChange({ staff: { ...details.staff, buyer: v } })} />
-          <Field label="전담 직원 (을)" value={details.staff.supplier} onChange={(v) => onChange({ staff: { ...details.staff, supplier: v } })} />
+          <Field label="전담 직원 (갑)" maxLength={L.staff} value={details.staff.buyer} onChange={(v) => onChange({ staff: { ...details.staff, buyer: v } })} />
+          <Field label="전담 직원 (을)" maxLength={L.staff} value={details.staff.supplier} onChange={(v) => onChange({ staff: { ...details.staff, supplier: v } })} />
           <Field type="date" label="계약일" value={details.contractDate} onChange={(v) => onChange({ contractDate: v })} />
         </div>
       </section>

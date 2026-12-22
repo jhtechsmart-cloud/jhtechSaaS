@@ -115,7 +115,7 @@ begin
     end if;
   end if;
 
-  if found and v_latest.status = 'draft' then
+  if v_latest.id is not null and v_latest.status = 'draft' then
     update public.supply_contracts set
       quote_id = v_quote_id, company_id = v_app.company_id, details = p_details
     where id = v_latest.id

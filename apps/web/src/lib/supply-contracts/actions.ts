@@ -4,6 +4,7 @@ import { z } from "zod";
 import { SupplyContractDetailsSchema } from "@jhtechsaas/shared";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { requireQuotesWrite } from "@/lib/auth/guard";
+import { contractIssueMessage } from "./form";
 
 export type SupplyContractSaveResult = { error: string } | { id: string };
 export type SupplyContractActionResult = { error: string } | null;
@@ -25,7 +26,7 @@ export async function saveSupplyContractAction(
   if (!z.guid().safeParse(applicationId).success) return { error: "잘못된 요청입니다." };
   if (quoteId !== undefined && !z.guid().safeParse(quoteId).success) return { error: "잘못된 요청입니다." };
   const parsed = SupplyContractDetailsSchema.safeParse(details);
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "입력값을 확인하세요." };
+  if (!parsed.success) return { error: contractIssueMessage(parsed.error.issues[0]) };
 
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase.rpc("upsert_supply_contract", {
@@ -71,17 +72,4 @@ export async function isSupplyContractPdfReady(contractId: string): Promise<bool
   const { data } = await supabase.from("supply_contracts").select("pdf_url, status").eq("id", contractId).maybeSingle();
   const row = data as { pdf_url?: string | null; status?: string } | null;
   return !!row && row.status === "issued" && !!row.pdf_url;
-}
-
-// 발행본 PDF 서명 URL(5분). 버킷 정책이 행 스코프를 한 번 더 막는다.
-export async function getSupplyContractPdfUrl(contractId: string): Promise<string | null> {
-  const access = await requireQuotesWrite();
-  if (access.status === "forbidden") return null;
-  if (!z.guid().safeParse(contractId).success) return null;
-  const supabase = await createSupabaseServerClient();
-  const { data } = await supabase.from("supply_contracts").select("pdf_url, status").eq("id", contractId).maybeSingle();
-  const row = data as { pdf_url?: string | null; status?: string } | null;
-  if (!row || row.status !== "issued" || !row.pdf_url) return null;
-  const { data: signed } = await supabase.storage.from("supply-contracts").createSignedUrl(row.pdf_url, 300);
-  return signed?.signedUrl ?? null;
 }

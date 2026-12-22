@@ -1,5 +1,5 @@
 "use client";
-import { PAYMENT_KEYS, PAYMENT_LABELS, contractTotals, type PaymentKey, type SupplyContractDetails } from "@jhtechsaas/shared";
+import { CONTRACT_LIMITS as L, PAYMENT_KEYS, PAYMENT_LABELS, contractTotals, type PaymentKey, type SupplyContractDetails } from "@jhtechsaas/shared";
 import { SectionHead } from "@/components/release-form-controls";
 import { paymentsMismatch, paymentsSum } from "@/lib/supply-contracts/form";
 import { CellInput, MoneyField } from "./fields";
@@ -32,10 +32,10 @@ export function PaymentsSection({ details, onChange }: { details: SupplyContract
               return (
                 <tr key={k} className="border-t border-border">
                   <th scope="row" className="px-3 py-1.5 text-left font-medium text-text">{label}</th>
-                  <td className="px-2 py-1.5"><CellInput label={`${label} 방법`} value={p.method} onChange={(v) => set(k, { method: v })} /></td>
+                  <td className="px-2 py-1.5"><CellInput label={`${label} 방법`} maxLength={L.payMethod} value={p.method} onChange={(v) => set(k, { method: v })} /></td>
                   <td className="px-2 py-1.5"><MoneyField hideLabel label={`${label} 금액`} value={p.amount} onChange={(v) => set(k, { amount: v })} /></td>
                   <td className="px-2 py-1.5"><CellInput type="date" label={`${label} 일자`} value={p.date ?? ""} onChange={(v) => set(k, { date: v === "" ? null : v })} /></td>
-                  <td className="px-2 py-1.5"><CellInput label={`${label} 비고`} value={p.note} onChange={(v) => set(k, { note: v })} /></td>
+                  <td className="px-2 py-1.5"><CellInput label={`${label} 비고`} maxLength={L.payNote} value={p.note} onChange={(v) => set(k, { note: v })} /></td>
                 </tr>
               );
             })}
