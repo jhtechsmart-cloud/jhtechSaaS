@@ -9,6 +9,8 @@ export const UNCATEGORIZED_LABEL = "미분류";
 export interface EquipmentGroupKey {
   label: string;
   order: number;
+  top: string; // 대분류명(모달 분류 탭용)
+  sub: string | null; // 소분류명(대분류 직속이면 null)
 }
 
 export interface EquipmentOptionGroup<T> {
@@ -26,10 +28,13 @@ export function resolveEquipmentGroup(
   if (!categoryId) return null;
   const node = nodes.find((n) => n.id === categoryId);
   if (!node) return null;
-  if (node.parent_id === null) return { label: node.name, order: node.sort_order * ORDER_STRIDE };
+  if (node.parent_id === null) return { label: node.name, order: node.sort_order * ORDER_STRIDE, top: node.name, sub: null };
   const parent = nodes.find((n) => n.id === node.parent_id);
-  if (!parent) return { label: node.name, order: node.sort_order };
-  return { label: `${parent.name} › ${node.name}`, order: parent.sort_order * ORDER_STRIDE + node.sort_order + 1 };
+  if (!parent) return { label: node.name, order: node.sort_order, top: node.name, sub: null };
+  return { label: `${parent.name} › ${node.name}`, order: parent.sort_order * ORDER_STRIDE + node.sort_order + 1,
+    top: parent.name,
+    sub: node.name,
+  };
 }
 
 export function groupEquipmentOptions<T extends { name: string; categoryGroup?: EquipmentGroupKey | null }>(

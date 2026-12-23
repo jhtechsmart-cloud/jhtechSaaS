@@ -7,9 +7,9 @@ import {
   type QuoteRow,
 } from "@/lib/quotes/form";
 import { publicImageUrl } from "@/lib/equipment/images";
-import { groupEquipmentOptions } from "@/lib/equipment/option-groups";
 import { SectionHeader } from "./SectionHeader";
 import { AmountInput } from "./AmountInput";
+import { EquipmentPickerButton } from "./EquipmentPickerButton";
 
 // 견적 라인 에디터 — 시안(상세보기) 형태의 카드 레이아웃.
 // 선택 장비(카드: 이미지+사양표) + 포함옵션(이름·수량·참고단가) + 추가옵션(개별 과금).
@@ -185,22 +185,13 @@ export function QuoteLinesEditor({
                       />
                     )}
                     <span className="flex shrink-0 items-center gap-1">
-                      <select
-                        aria-label="장비 선택"
+                      <EquipmentPickerButton
+                        catalog={catalog}
                         value={r.equipmentId}
-                        onChange={(e) => selectEquipment(i, e.target.value)}
+                        onChange={(id) => selectEquipment(i, id)}
                         disabled={disabled}
-                        className="rounded-md border border-border bg-surface px-2 py-1 text-body text-text"
-                      >
-                        <option value="">직접 입력</option>
-                        {groupEquipmentOptions(catalog).map((g) => (
-                          <optgroup key={g.label} label={g.label}>
-                            {g.items.map((c) => (
-                              <option key={c.id} value={c.id}>{c.name}</option>
-                            ))}
-                          </optgroup>
-                        ))}
-                      </select>
+                        clearLabel="직접 입력"
+                      />
                       <button
                         type="button"
                         aria-label="장비 행 삭제"

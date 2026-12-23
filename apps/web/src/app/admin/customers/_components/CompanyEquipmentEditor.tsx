@@ -10,7 +10,8 @@ import {
 import type { z } from "zod";
 import type { companyFormSchema } from "@/lib/customers/schema";
 import type { Equipment } from "@jhtechsaas/shared";
-import { groupEquipmentOptions, type EquipmentGroupKey } from "@/lib/equipment/option-groups";
+import type { EquipmentGroupKey } from "@/lib/equipment/option-groups";
+import { EquipmentPickerButton } from "../../_components/EquipmentPickerButton";
 
 type FormInput = z.input<typeof companyFormSchema>;
 
@@ -94,9 +95,9 @@ function EquipmentRow({
   onRemove: () => void;
 }) {
   // 현재 행의 equipment_id를 구독 — 초기 모드 계산용(한 번만 읽으면 됨).
-  const initialEquipmentId = useWatch({ control, name: `equipment.${index}.equipment_id` });
+  const currentEquipmentId = useWatch({ control, name: `equipment.${index}.equipment_id` });
   const [mode, setMode] = useState<"catalog" | "direct">(() =>
-    initialEquipmentId ? "catalog" : "direct",
+    currentEquipmentId ? "catalog" : "direct",
   );
 
   return (
@@ -125,22 +126,17 @@ function EquipmentRow({
 
       {/* 카탈로그 select — mode=catalog 에만 렌더. 토글 전환 시 반대 필드는 setValue로 초기화됨. */}
       {mode === "catalog" ? (
-        <select
-          {...register(`equipment.${index}.equipment_id`)}
-          className="min-w-[160px] rounded-sm border border-border bg-surface px-2 py-1 text-body text-text"
-        >
-          <option value="">장비 선택…</option>
-          {groupEquipmentOptions(catalog).map((g) => (
-            <optgroup key={g.label} label={g.label}>
-              {g.items.map((eq) => (
-                <option key={eq.id} value={eq.id}>
-                  {eq.name}
-                  {eq.model ? ` (${eq.model})` : ""}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
+        <>
+          {/* 값은 RHF가 보관(hidden) — 모달 선택 시 setValue로 갱신. 해제 문구는 기존 빈 옵션과 동등. */}
+          <input type="hidden" {...register(`equipment.${index}.equipment_id`)} />
+          <EquipmentPickerButton
+            catalog={catalog}
+            value={currentEquipmentId ?? ""}
+            onChange={(id) => setValue(`equipment.${index}.equipment_id`, id, { shouldDirty: true, shouldValidate: true })}
+            clearLabel="선택 해제"
+            className="min-w-[160px]"
+          />
+        </>
       ) : (
         /* 직접입력 — 토글 전환 시 equipment_id는 setValue로 초기화됨(XOR 보장). */
         <input
