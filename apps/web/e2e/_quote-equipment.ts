@@ -36,3 +36,14 @@ export async function pickQuoteEquipment(page: Page, name = QUOTE_EQ_NAME) {
   await picker.getByRole("button", { name: `${name} 선택`, exact: true }).click();
   await expect(picker).toBeHidden();
 }
+
+/**
+ * "발행하기" 클릭 — 수신처 담당자·직책이 비어 있으면 뜨는 "견적서 수신처 확인" 팝업에서 [이대로 발행]까지 누른다.
+ * (e2e 시드 의뢰·수기 견적은 연결 고객이 없어 팝업이 뜬다. 안 뜨는 경우(담당자·직책 있음)도 통과한다.)
+ */
+export async function clickIssue(page: Page) {
+  await page.getByRole("button", { name: "발행하기" }).click();
+  const dlg = page.getByRole("dialog", { name: "견적서 수신처 확인" });
+  const shown = await dlg.waitFor({ state: "visible", timeout: 3_000 }).then(() => true, () => false);
+  if (shown) await dlg.getByRole("button", { name: "이대로 발행" }).click();
+}

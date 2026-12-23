@@ -21,6 +21,8 @@ function toQuoteCustomer(row: Record<string, unknown>): QuoteCustomer | undefine
     phone: str(row.phone) ?? str(row.mobile),
     email: str(row.email),
     bizNo: str(row.biz_no),
+    manager: str(row.manager),
+    managerTitle: str(row.manager_title),
   };
 }
 

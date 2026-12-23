@@ -1,4 +1,6 @@
 "use client";
+import { buildRecipientConfirm, type RecipientConfirm } from "@/lib/quotes/recipient-confirm";
+import { RecipientConfirmModal } from "@/app/admin/_components/RecipientConfirmModal";
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { DEFAULT_QUOTE_NOTES, defaultSpecSelection, normalizeQuoteNotes } from "@jhtechsaas/shared";
@@ -34,6 +36,7 @@ export function QuoteForm({
   initialNotes,
   contextSlot,
   salesLog,
+  recipient,
 }: {
   applicationId: string;
   catalog: QuoteCatalogItem[];
@@ -43,6 +46,7 @@ export function QuoteForm({
   initialNotes?: string[];
   contextSlot?: ReactNode;
   salesLog?: ReactNode; // 영업일지 — 우측 합계 박스 아래에 배치
+  recipient: { company: string; customerId: string | null; manager: string | null; title: string | null }; // 발행 전 수신처 확인용(워커 PDF와 같은 출처)
 }) {
   const [items, setItems] = useState<ItemRow[]>(() => buildInitialItemRows(initialItems, initialOptions, catalog));
   // 추가옵션(별도 과금) — 포함옵션과 별개. 재발행이면 저장된 kind=extra 줄 복원.
@@ -55,6 +59,7 @@ export function QuoteForm({
   const [notes, setNotes] = useState<string[]>(() => initialNotes ?? [...DEFAULT_QUOTE_NOTES]);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [recipientConfirm, setRecipientConfirm] = useState<RecipientConfirm | null>(null);
 
   // 메인 장비가 바뀌면 그 장비의 기본 사양으로 재설정(사양이 따라오게).
   // mainEqId(첫 카탈로그 장비 id)로 catalog를 직접 조회 → 의존성에 items 불필요(수량만 바꿔도 안 도는다).
@@ -72,7 +77,8 @@ export function QuoteForm({
   const breakdown = formBreakdown(items, options);
   const supplyPrice = breakdown.equipmentSubtotal + breakdown.optionSubtotal;
 
-  function submit(status: "draft" | "issued") {
+  // 발행(PDF 생성)만 수신처 확인 대상 — 담당자·직책이 비면 팝업, [이대로 발행]이면 confirmed=true로 재진입.
+  function submit(status: "draft" | "issued", confirmed = false) {
     const { items: cItems, options: cOptions } = rowsToQuoteInput(
       itemRowsToLines(items),
       buildQuoteOptions(items, options),
@@ -83,6 +89,13 @@ export function QuoteForm({
       return;
     }
     setError(null);
+    if (status === "issued" && !confirmed) {
+      const info = buildRecipientConfirm({ company: recipient.company, linked: recipient.customerId !== null, manager: recipient.manager, title: recipient.title });
+      if (info) {
+        setRecipientConfirm(info);
+        return;
+      }
+    }
     startTransition(async () => {
       const res = await createQuoteAction(applicationId, { items: cItems, options: cOptions, status, specSelection, notes: normalizeQuoteNotes(notes) });
       if (res?.error) setError(res.error);
@@ -137,6 +150,17 @@ export function QuoteForm({
         onIssue={() => submit("issued")}
         error={error}
       />
+      {recipientConfirm && (
+        <RecipientConfirmModal
+          info={recipientConfirm}
+          customerId={recipient.customerId}
+          onCancel={() => setRecipientConfirm(null)}
+          onConfirm={() => {
+            setRecipientConfirm(null);
+            submit("issued", true);
+          }}
+        />
+      )}
     </div>
   );
 }

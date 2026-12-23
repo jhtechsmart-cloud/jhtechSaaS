@@ -39,7 +39,7 @@ export default async function NewQuotePage({
   const supabase = await createSupabaseServerClient();
   const { data: app } = await supabase
     .from("applications")
-    .select("company, equipment_id, fields, company_id")
+    .select("company, equipment_id, fields, company_id, customer:company_id(manager, manager_title)")
     .eq("id", id)
     .single();
   if (!app) {
@@ -91,6 +91,8 @@ export default async function NewQuotePage({
 
   // 연결 고객이 있으면 영업일지를 견적 작성 화면에도 표시(견적 시 참고). 공개폼 의뢰는 company_id 없음.
   const linkedCompanyId = typeof app.company_id === "string" ? app.company_id : null;
+  // 수신처 확인용 — 워커 quote-pdf와 같은 출처(연결 고객의 담당자·직책). applications.ceo(대표자)는 쓰지 않는다.
+  const recipientCustomer = app.customer as { manager?: string | null; manager_title?: string | null } | null;
   const salesLogs = linkedCompanyId ? await listSalesLogsForCompany(linkedCompanyId) : [];
 
   return (
@@ -102,6 +104,12 @@ export default async function NewQuotePage({
         {from ? "견적 재발행" : "견적 작성"} — {app.company}
       </h1>
       <QuoteForm
+        recipient={{
+          company: app.company,
+          customerId: linkedCompanyId,
+          manager: recipientCustomer?.manager ?? null,
+          title: recipientCustomer?.manager_title ?? null,
+        }}
         applicationId={id}
         catalog={catalog}
         initialItems={initialItems}

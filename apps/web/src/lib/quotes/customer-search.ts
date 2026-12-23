@@ -9,6 +9,8 @@ export interface QuoteCustomer {
   phone: string | null; // phone ?? mobile 통합(대표 연락처)
   email: string | null;
   bizNo: string | null;
+  manager: string | null; // 견적서 수신처 표기용(발행 전 확인 팝업)
+  managerTitle: string | null;
 }
 
 // PostgREST `.or()` 절 생성 — 업체명·대표자(ilike) + 숫자검색(biz_no·phone·mobile, 하이픈 무시).
@@ -35,6 +37,8 @@ export function rowToQuoteCustomer(row: {
   mobile: string | null;
   email: string | null;
   biz_no: string | null;
+  manager?: string | null;
+  manager_title?: string | null;
 }): QuoteCustomer {
   return {
     id: row.id,
@@ -43,5 +47,7 @@ export function rowToQuoteCustomer(row: {
     phone: row.phone ?? row.mobile,
     email: row.email,
     bizNo: row.biz_no,
+    manager: row.manager ?? null,
+    managerTitle: row.manager_title ?? null,
   };
 }
