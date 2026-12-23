@@ -9,6 +9,7 @@ export function EquipmentPickerButton({
   value,
   onChange,
   clearLabel,
+  hideClear,
   disabled,
   showName = false,
   hasSelection,
@@ -17,7 +18,8 @@ export function EquipmentPickerButton({
   catalog: PickerItem[];
   value: string;
   onChange: (id: string) => void; // 선택 id(해제 시 "")
-  clearLabel: string;
+  clearLabel?: string;
+  hideClear?: boolean; // 선택 해제 버튼 숨김(견적: 줄 삭제는 × 버튼 담당)
   disabled?: boolean;
   showName?: boolean; // 버튼에 선택된 장비명도 표시(장비명이 다른 곳에 안 보이는 화면용)
   hasSelection?: boolean; // 카탈로그 id 없이 이름만 있는 옛 줄도 '변경' 표기로 취급
@@ -46,6 +48,7 @@ export function EquipmentPickerButton({
           catalog={catalog}
           value={value}
           clearLabel={clearLabel}
+          hideClear={hideClear}
           onClose={() => setOpen(false)}
           onSelect={(id) => {
             onChange(id);

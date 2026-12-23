@@ -88,12 +88,15 @@ export function QuoteLinesEditor({
   function updateItem(i: number, patch: Partial<ItemRow>) {
     setItems(items.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
   }
-  // 장비 선택 시 표시명·기본공급가만 채움(포함옵션은 자동 프리필 X — 칩으로 담음). "" = 선택 해제(빈 줄).
+  // 장비 선택 시 표시명·기본공급가만 채움(포함옵션은 자동 프리필 X — 칩으로 담음). 
   function equipmentFill(equipmentId: string): Partial<ItemRow> {
     const eq = catalog.find((c) => c.id === equipmentId);
     return eq
       ? { equipmentId, name: eq.name, unitPrice: eq.basePrice, included: [] }
       : { equipmentId: "", name: "", unitPrice: 0, included: [] };
+  }
+  function addEquipment(id: string) {
+    setItems([...items, { ...emptyItem(), ...equipmentFill(id) }]);
   }
   function selectEquipment(i: number, equipmentId: string) {
     updateItem(i, equipmentFill(equipmentId));
@@ -113,11 +116,18 @@ export function QuoteLinesEditor({
       <section className="rounded-lg border border-border/60 bg-surface p-5 shadow-sm">
         <SectionHeader title="선택 장비" meta={`기본 공급가 ₩${baseSupply.toLocaleString("ko-KR")} · 포함옵션 ${includedTotal}개`} />
 
+        {items.length === 0 ? (
+          // 빈 상태 — 추가 진입점은 이 버튼 하나(장비가 생기면 목록 아래 링크로 바뀐다)
+          <div className="flex flex-col items-start gap-3 py-2">
+            <p className="text-small text-muted">견적에 넣을 장비를 추가하세요.</p>
+            <AddEquipmentButton primary catalog={catalog} disabled={disabled} onAdd={addEquipment} />
+          </div>
+        ) : (
+        <>
         <ul className="flex flex-col divide-y divide-border">
           {items.map((r, i) => {
             const eq = r.equipmentId ? catalog.find((c) => c.id === r.equipmentId) : undefined;
-            // 장비를 고르기 전(또는 옛 직접입력 이름이 없을 때)에는 카드(이미지·사양·옵션)를 숨긴다.
-            // 빈 줄(수기 견적 시작)은 [장비 선택] 버튼만 보여 '장비 선택'에 집중.
+            // 줄은 장비를 고른 뒤에만 생기므로 카드(이미지·사양·옵션)가 기본 표시된다.
             // 옛 견적의 카탈로그 미연결(이름만 있는) 줄은 이름을 읽기전용으로 보여 주고 장비 선택으로 교체할 수 있다.
             const hasEquipment = r.equipmentId !== "" || r.name.trim() !== "";
             return (
@@ -169,14 +179,12 @@ export function QuoteLinesEditor({
                 </div>
                 )}
 
-                {/* 장비 선택/변경(모달) + 삭제 — 빈 줄에도 항상 표시 */}
+                {/* 장비 변경(모달) + 삭제 — 빈 줄은 없다(장비는 "+ 장비 추가" 모달로만 생김) */}
                 <div className={`flex flex-wrap items-center gap-x-3 gap-y-2${hasEquipment ? " border-t border-border pt-3" : ""}`}>
                   <span className="text-small text-muted">
                     {r.equipmentId !== ""
                       ? "다른 장비로 바꾸려면 [장비 변경]을 누르세요."
-                      : hasEquipment
-                        ? "카탈로그에 없는 기존 입력 장비입니다. [장비 변경]으로 카탈로그 장비로 교체할 수 있습니다."
-                        : "[장비 선택] 버튼을 눌러 견적에 넣을 장비를 고르세요."}
+                      : "카탈로그에 없는 기존 입력 장비입니다. [장비 변경]으로 카탈로그 장비로 교체할 수 있습니다."}
                   </span>
                   {/* [장비 선택·삭제] — 오른쪽 정렬 그룹. 삭제(×)는 버튼과 한 덩어리로 붙어 줄바꿈돼도 분리되지 않음 */}
                   <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
@@ -186,8 +194,8 @@ export function QuoteLinesEditor({
                         value={r.equipmentId}
                         onChange={(id) => selectEquipment(i, id)}
                         disabled={disabled}
-                        clearLabel="선택 해제"
-                        hasSelection={hasEquipment}
+                        hideClear
+                        hasSelection
                       />
                       <button
                         type="button"
@@ -227,7 +235,9 @@ export function QuoteLinesEditor({
           })}
         </ul>
 
-        <AddEquipmentButton catalog={catalog} disabled={disabled} onAdd={(id) => setItems([...items, { ...emptyItem(), ...equipmentFill(id) }])} />
+        <AddEquipmentButton catalog={catalog} disabled={disabled} onAdd={addEquipment} />
+        </>
+        )}
       </section>
 
       {/* ② 추가 옵션 — 별도 과금(자유 입력). 포함옵션과 별개로 견적서에 단가×수량 표시. */}

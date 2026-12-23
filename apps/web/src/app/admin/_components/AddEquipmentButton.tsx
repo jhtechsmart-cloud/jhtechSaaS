@@ -9,10 +9,12 @@ export function AddEquipmentButton({
   catalog,
   onAdd,
   disabled,
+  primary = false,
 }: {
   catalog: PickerItem[];
   onAdd: (id: string) => void;
   disabled?: boolean;
+  primary?: boolean; // 빈 상태용 채움 버튼
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -22,7 +24,7 @@ export function AddEquipmentButton({
         onClick={() => setOpen(true)}
         disabled={disabled}
         aria-haspopup="dialog"
-        className="mt-2 self-start text-small font-medium text-accent hover:underline"
+        className={primary ? "rounded-md bg-accent px-4 py-2 text-small font-semibold text-white hover:opacity-90 disabled:opacity-50" : "mt-2 self-start text-small font-medium text-accent hover:underline"}
       >
         + 장비 추가
       </button>

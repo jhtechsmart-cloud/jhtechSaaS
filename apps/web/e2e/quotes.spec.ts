@@ -146,6 +146,29 @@ test.describe.serial("E5 수기 견적 E2E", () => {
     await expect(page.getByText("₩30,000,000").first()).toBeVisible(); // 합계 = 공급가 30M(VAT 별도)
     await expect(page.getByTestId("app-status")).toHaveText("견적발송"); // 수기 발행 → 견적발송
   });
+
+  test("장비 추가 진입점 단일화 — 추가→2줄→삭제→빈 상태 버튼 1개", async ({ page }) => {
+    await login(page);
+    await page.goto("/admin/quotes/new");
+    const add = page.getByRole("button", { name: "+ 장비 추가" });
+    // 빈 상태: 안내 + 버튼 1개, 빈 줄 없음(장비 행 삭제 버튼 0개)
+    await expect(page.getByText("견적에 넣을 장비를 추가하세요.")).toBeVisible();
+    await expect(add).toHaveCount(1);
+    await expect(page.getByLabel("장비 행 삭제")).toHaveCount(0);
+
+    await pickQuoteEquipment(page);
+    await expect(page.getByLabel("장비 행 삭제")).toHaveCount(1);
+    await expect(add).toHaveCount(1); // 줄이 생겨도 진입점은 목록 아래 링크 하나
+
+    await pickQuoteEquipment(page);
+    await expect(page.getByLabel("장비 행 삭제")).toHaveCount(2);
+
+    await page.getByLabel("장비 행 삭제").first().click();
+    await page.getByLabel("장비 행 삭제").first().click();
+    await expect(page.getByLabel("장비 행 삭제")).toHaveCount(0);
+    await expect(page.getByText("견적에 넣을 장비를 추가하세요.")).toBeVisible();
+    await expect(add).toHaveCount(1);
+  });
 });
 
 const RE_BIZ = "8012345671";

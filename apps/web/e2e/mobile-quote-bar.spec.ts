@@ -32,8 +32,8 @@ test.describe.serial("모바일 견적 하단 고정 바", () => {
     // 바 안의 발행하기 버튼 존재
     await expect(bar.getByRole("button", { name: "발행하기" })).toBeVisible();
 
-    // 장비 선택 전: 선택 버튼은 보이고 가격·수량 카드는 숨겨져 있다.
-    await expect(page.getByLabel("장비 선택")).toBeVisible();
+    // 장비 추가 전: 빈 상태의 "+ 장비 추가" 버튼만 보이고 가격·수량 카드는 없다.
+    await expect(page.getByRole("button", { name: "+ 장비 추가" })).toBeVisible();
     await expect(page.getByLabel("장비 가격")).toBeHidden();
     // 장비 선택 모달로 장비를 고르면 카드가 펼쳐지며 가격·수량 칸 노출(선택 전엔 숨김)
     await pickQuoteEquipment(page);

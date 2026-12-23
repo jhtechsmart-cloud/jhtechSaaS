@@ -28,9 +28,9 @@ export async function seedQuoteEquipment() {
   if (!res.ok) throw new Error(`견적 e2e 장비 시드 실패: ${res.status} ${await res.text()}`);
 }
 
-/** 장비 선택 모달에서 시드 장비를 고른다(트리거 → 검색 → [선택]). */
+/** "+ 장비 추가" → 모달에서 장비를 골라 새 줄을 만든다(빈 줄은 없다 — 빈 상태 버튼·목록 아래 링크 모두 같은 이름). */
 export async function pickQuoteEquipment(page: Page, name = QUOTE_EQ_NAME) {
-  await page.getByLabel("장비 선택").first().click();
+  await page.getByRole("button", { name: "+ 장비 추가" }).click();
   const picker = page.getByRole("dialog", { name: "장비 선택" });
   await picker.getByLabel("장비 검색").fill(name);
   await picker.getByRole("button", { name: `${name} 선택`, exact: true }).click();

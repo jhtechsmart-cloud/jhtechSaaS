@@ -1,3 +1,4 @@
+import { pickQuoteEquipment } from "./_quote-equipment";
 import { test, expect, type Page } from "@playwright/test";
 
 // 견적서 PDF 사양 선택 E2E.
@@ -87,12 +88,8 @@ test.describe.serial("견적서 PDF 사양 선택 E2E", () => {
     await page.waitForURL(/\/quote\/new$/, { timeout: 20_000 });
 
     // 2) 카탈로그 장비 선택(직접입력 아님) → 사양이 폼에 붙는다.
-    // 장비 선택 모달: 트리거 클릭 → 검색 → 해당 장비의 [선택]
-    await page.getByLabel("장비 선택").first().click();
-    const picker = page.getByRole("dialog", { name: "장비 선택" });
-    await picker.getByLabel("장비 검색").fill(EQ_NAME);
-    await picker.getByRole("button", { name: `${EQ_NAME} 선택`, exact: true }).click();
-    await expect(picker).toBeHidden();
+    // "+ 장비 추가" → 모달 검색 → 해당 장비의 [선택]
+    await pickQuoteEquipment(page, EQ_NAME);
 
     // 3) "견적서 사양 선택" 섹션 노출 + pdf 플래그대로 초기 체크 상태.
     const section = page.getByTestId("spec-selection");

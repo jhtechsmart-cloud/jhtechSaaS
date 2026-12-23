@@ -189,7 +189,7 @@ export function buildInitialItemRows(
   catalog: QuoteCatalogItem[],
 ): ItemRow[] {
   if (!initialItems || initialItems.length === 0) {
-    return [{ equipmentId: "", name: "", unitPrice: 0, quantity: 1, included: [] }];
+    return []; // 빈 줄은 두지 않는다 — "+ 장비 추가"로 모달에서 골라 줄을 만든다
   }
   const rows: ItemRow[] = initialItems.map((it) => {
     const byId = it.equipmentId ? catalog.find((c) => c.id === it.equipmentId) : undefined;
@@ -222,7 +222,7 @@ export function buildInitialItemRows(
 export function validateQuoteForm(items: QuoteRow[], options: QuoteRow[]): string | null {
   const cleanItems = cleanRows(items);
   if (cleanItems.length === 0) {
-    return "장비를 최소 한 줄 입력하세요.";
+    return "장비를 1개 이상 추가하세요.";
   }
   for (const r of [...cleanItems, ...cleanRows(options)]) {
     if (r.name.trim() === "") {

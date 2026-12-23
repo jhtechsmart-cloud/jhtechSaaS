@@ -189,8 +189,8 @@ describe("buildInitialItemRows — 신규/재발행 프리필", () => {
     );
     expect(rows[0].included).toEqual([{ name: "옛 포함옵션", quantity: 1, price: 1_200_000 }]);
   });
-  test("초기값 없으면 빈 장비행 1개(included 빈 배열)", () => {
-    expect(buildInitialItemRows(undefined, undefined, catalog)).toEqual([{ equipmentId: "", name: "", unitPrice: 0, quantity: 1, included: [] }]);
+  test("초기값 없으면 빈 배열(빈 줄 없음 — 장비 추가 모달로 줄 생성)", () => {
+    expect(buildInitialItemRows(undefined, undefined, catalog)).toEqual([]);
   });
 });
 
