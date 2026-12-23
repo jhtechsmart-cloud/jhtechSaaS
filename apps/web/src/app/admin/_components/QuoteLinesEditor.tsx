@@ -9,6 +9,7 @@ import {
 import { publicImageUrl } from "@/lib/equipment/images";
 import { SectionHeader } from "./SectionHeader";
 import { AmountInput } from "./AmountInput";
+import { AddEquipmentButton } from "./AddEquipmentButton";
 import { EquipmentPickerButton } from "./EquipmentPickerButton";
 
 // 견적 라인 에디터 — 시안(상세보기) 형태의 카드 레이아웃.
@@ -88,14 +89,14 @@ export function QuoteLinesEditor({
     setItems(items.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
   }
   // 장비 선택 시 표시명·기본공급가만 채움(포함옵션은 자동 프리필 X — 칩으로 담음). "" = 선택 해제(빈 줄).
-  function selectEquipment(i: number, equipmentId: string) {
+  function equipmentFill(equipmentId: string): Partial<ItemRow> {
     const eq = catalog.find((c) => c.id === equipmentId);
-    updateItem(
-      i,
-      eq
-        ? { equipmentId, name: eq.name, unitPrice: eq.basePrice, included: [] }
-        : { equipmentId: "", name: "", unitPrice: 0, included: [] },
-    );
+    return eq
+      ? { equipmentId, name: eq.name, unitPrice: eq.basePrice, included: [] }
+      : { equipmentId: "", name: "", unitPrice: 0, included: [] };
+  }
+  function selectEquipment(i: number, equipmentId: string) {
+    updateItem(i, equipmentFill(equipmentId));
   }
 
   // 섹션 헤더 메타(상단 우측) — 기본 공급가 합 · 포함옵션 총 개수.
@@ -116,7 +117,7 @@ export function QuoteLinesEditor({
           {items.map((r, i) => {
             const eq = r.equipmentId ? catalog.find((c) => c.id === r.equipmentId) : undefined;
             // 장비를 고르기 전(또는 옛 직접입력 이름이 없을 때)에는 카드(이미지·사양·옵션)를 숨긴다.
-            // 빈 줄(수기 견적 시작·'+ 장비 추가')은 [장비 선택] 버튼만 보여 '장비 선택'에 집중.
+            // 빈 줄(수기 견적 시작)은 [장비 선택] 버튼만 보여 '장비 선택'에 집중.
             // 옛 견적의 카탈로그 미연결(이름만 있는) 줄은 이름을 읽기전용으로 보여 주고 장비 선택으로 교체할 수 있다.
             const hasEquipment = r.equipmentId !== "" || r.name.trim() !== "";
             return (
@@ -226,14 +227,7 @@ export function QuoteLinesEditor({
           })}
         </ul>
 
-        <button
-          type="button"
-          onClick={() => setItems([...items, emptyItem()])}
-          disabled={disabled}
-          className="mt-2 self-start text-small font-medium text-accent hover:underline"
-        >
-          + 장비 추가
-        </button>
+        <AddEquipmentButton catalog={catalog} disabled={disabled} onAdd={(id) => setItems([...items, { ...emptyItem(), ...equipmentFill(id) }])} />
       </section>
 
       {/* ② 추가 옵션 — 별도 과금(자유 입력). 포함옵션과 별개로 견적서에 단가×수량 표시. */}

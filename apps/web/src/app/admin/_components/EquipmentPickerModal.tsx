@@ -14,13 +14,15 @@ import {
 export function EquipmentPickerModal({
   catalog,
   value,
-  clearLabel,
+  clearLabel = "선택 해제",
+  hideClear = false,
   onSelect,
   onClose,
 }: {
   catalog: PickerItem[];
   value: string; // 현재 선택된 장비 id(없으면 "")
-  clearLabel: string; // 선택 해제 버튼 문구(예: "직접 입력")
+  clearLabel?: string; // 선택 해제 버튼 문구
+  hideClear?: boolean; // 해제 버튼 숨김(새 줄 추가 진입 — 해제가 무의미)
   onSelect: (id: string) => void; // 선택 id(해제 시 "")
   onClose: () => void;
 }) {
@@ -181,13 +183,15 @@ export function EquipmentPickerModal({
             ))
           )}
         </div>
-        <button
-          type="button"
-          onClick={() => onSelect("")}
-          className="min-h-10 shrink-0 self-start rounded-md px-2 text-small text-muted underline hover:text-text"
-        >
-          {clearLabel}
-        </button>
+        {!hideClear && (
+          <button
+            type="button"
+            onClick={() => onSelect("")}
+            className="min-h-10 shrink-0 self-start rounded-md px-2 text-small text-muted underline hover:text-text"
+          >
+            {clearLabel}
+          </button>
+        )}
       </div>
     </div>
   );
