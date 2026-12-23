@@ -1,21 +1,27 @@
 import "server-only";
 import { parseSpecs, type SpecGroup } from "@jhtechsaas/shared";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { listCategoryTree } from "@/lib/equipment/queries";
+import { resolveEquipmentGroup, type EquipmentGroupKey } from "@/lib/equipment/option-groups";
 import type { MatchableEquipment } from "./equipment-match";
 
 export type EquipmentOption = { kind: "included" | "extra"; name: string; price: string };
 export type MatchableEquipmentWithOptions = MatchableEquipment & {
   options: EquipmentOption[];
   specs: SpecGroup[];
+  categoryGroup: EquipmentGroupKey | null; // 드롭다운 분류 그룹(대분류 › 소분류)
 };
 
 // 활성 장비 + 옵션 + 카테고리명. 매칭 후보 풀(운영 장비 소수라 전량 로드 OK).
 export async function listEquipmentForMatch(): Promise<MatchableEquipmentWithOptions[]> {
   const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase
-    .from("equipment")
-    .select("id, name, model, base_price, photos, specs, equipment_category:category_id(name), equipment_option(kind, name, price, sort_order)")
-    .eq("status", "active");
+  const [{ data, error }, categoryNodes] = await Promise.all([
+    supabase
+      .from("equipment")
+      .select("id, name, model, category_id, base_price, photos, specs, equipment_category:category_id(name), equipment_option(kind, name, price, sort_order)")
+      .eq("status", "active"),
+    listCategoryTree(),
+  ]);
   if (error) {
     console.error("[equipment-match] 장비 조회 실패", error);
     return [];
@@ -31,6 +37,7 @@ export async function listEquipmentForMatch(): Promise<MatchableEquipmentWithOpt
       name: row.name as string,
       model: (row.model as string | null) ?? null,
       category: cat?.name ?? null,
+      categoryGroup: resolveEquipmentGroup((row.category_id as string | null) ?? null, categoryNodes),
       photos: (row.photos as string[] | null) ?? [],
       basePrice: Number(row.base_price ?? 0),
       specs: parseSpecs(row.specs),

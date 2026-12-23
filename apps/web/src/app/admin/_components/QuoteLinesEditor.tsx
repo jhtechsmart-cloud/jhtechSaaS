@@ -7,6 +7,7 @@ import {
   type QuoteRow,
 } from "@/lib/quotes/form";
 import { publicImageUrl } from "@/lib/equipment/images";
+import { groupEquipmentOptions } from "@/lib/equipment/option-groups";
 import { SectionHeader } from "./SectionHeader";
 import { AmountInput } from "./AmountInput";
 
@@ -192,8 +193,12 @@ export function QuoteLinesEditor({
                         className="rounded-md border border-border bg-surface px-2 py-1 text-body text-text"
                       >
                         <option value="">직접 입력</option>
-                        {catalog.map((c) => (
-                          <option key={c.id} value={c.id}>{c.name}</option>
+                        {groupEquipmentOptions(catalog).map((g) => (
+                          <optgroup key={g.label} label={g.label}>
+                            {g.items.map((c) => (
+                              <option key={c.id} value={c.id}>{c.name}</option>
+                            ))}
+                          </optgroup>
                         ))}
                       </select>
                       <button

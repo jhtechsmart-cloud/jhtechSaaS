@@ -10,11 +10,12 @@ import {
 import type { z } from "zod";
 import type { companyFormSchema } from "@/lib/customers/schema";
 import type { Equipment } from "@jhtechsaas/shared";
+import { groupEquipmentOptions, type EquipmentGroupKey } from "@/lib/equipment/option-groups";
 
 type FormInput = z.input<typeof companyFormSchema>;
 
 // 카탈로그 아이템 — active 장비만 전달받음
-type CatalogItem = Pick<Equipment, "id" | "name" | "model">;
+type CatalogItem = Pick<Equipment, "id" | "name" | "model"> & { categoryGroup?: EquipmentGroupKey | null };
 
 // 장비 행 에디터 — 카탈로그(equipment_id) vs 직접입력(label) 토글 세그먼트.
 // XOR 보장: 카탈로그 선택 시 label 무효화, 직접입력 시 equipment_id 무효화.
@@ -129,11 +130,15 @@ function EquipmentRow({
           className="min-w-[160px] rounded-sm border border-border bg-surface px-2 py-1 text-body text-text"
         >
           <option value="">장비 선택…</option>
-          {catalog.map((eq) => (
-            <option key={eq.id} value={eq.id}>
-              {eq.name}
-              {eq.model ? ` (${eq.model})` : ""}
-            </option>
+          {groupEquipmentOptions(catalog).map((g) => (
+            <optgroup key={g.label} label={g.label}>
+              {g.items.map((eq) => (
+                <option key={eq.id} value={eq.id}>
+                  {eq.name}
+                  {eq.model ? ` (${eq.model})` : ""}
+                </option>
+              ))}
+            </optgroup>
           ))}
         </select>
       ) : (

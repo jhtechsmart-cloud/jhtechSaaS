@@ -6,6 +6,7 @@
 //   참고단가는 refPrice로 보존(합계·PDF 미반영). 실제 금액은 장비 기본공급가(unitPrice)에 직접 입력.
 // · 추가옵션(kind='extra'): 단가×수량이 공급가에 합산, 견적서 PDF에 표시.
 // 공급가 = Σ(기본공급가×수량) + Σ(추가옵션 단가×수량).
+import type { EquipmentGroupKey } from "@/lib/equipment/option-groups";
 import {
   calculateQuote,
   countSpecLines,
@@ -36,6 +37,7 @@ export type QuoteCatalogItem = {
   image: string | null; // 대표 사진(storage 경로) — 선택 장비 카드 미리보기용. 없으면 null.
   options: { name: string; price: number }[];
   specs: SpecGroup[]; // 견적서 사양 선택 UI용(id·pdf 포함)
+  categoryGroup?: EquipmentGroupKey | null; // 장비 선택 드롭다운 <optgroup> 그룹(분류 라벨+정렬키)
 };
 
 // 장비 행 — 카탈로그에서 고른 equipmentId(빈 문자열="직접 입력") + 표시명·기본가·수량 + 포함옵션.

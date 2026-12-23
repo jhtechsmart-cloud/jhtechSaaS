@@ -58,6 +58,7 @@ export default async function NewQuotePage({
     // 장비 옵션은 전부 포함옵션(이름+가격). 구 'extra'도 포함으로 흡수.
     options: e.options.map((o) => ({ name: o.name, price: Number(o.price) })),
     specs: e.specs,
+    categoryGroup: e.categoryGroup,
   }));
 
   let initialItems: QuoteRow[] | undefined;
