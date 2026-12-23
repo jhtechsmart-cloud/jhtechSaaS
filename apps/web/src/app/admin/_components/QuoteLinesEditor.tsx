@@ -87,7 +87,7 @@ export function QuoteLinesEditor({
   function updateItem(i: number, patch: Partial<ItemRow>) {
     setItems(items.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
   }
-  // 장비 선택 시 표시명·기본공급가만 채움(포함옵션은 자동 프리필 X — 칩으로 담음). "" = 직접 입력.
+  // 장비 선택 시 표시명·기본공급가만 채움(포함옵션은 자동 프리필 X — 칩으로 담음). "" = 선택 해제(빈 줄).
   function selectEquipment(i: number, equipmentId: string) {
     const eq = catalog.find((c) => c.id === equipmentId);
     updateItem(
@@ -115,12 +115,13 @@ export function QuoteLinesEditor({
         <ul className="flex flex-col divide-y divide-border">
           {items.map((r, i) => {
             const eq = r.equipmentId ? catalog.find((c) => c.id === r.equipmentId) : undefined;
-            // 장비를 고르거나(카탈로그) 이름을 직접 입력하기 전에는 카드(이미지·사양·옵션)를 숨긴다.
-            // 빈 줄(수기 견적 시작·'+ 장비 추가')은 드롭다운+직접입력 칸만 보여 '장비 선택'에 집중.
+            // 장비를 고르기 전(또는 옛 직접입력 이름이 없을 때)에는 카드(이미지·사양·옵션)를 숨긴다.
+            // 빈 줄(수기 견적 시작·'+ 장비 추가')은 [장비 선택] 버튼만 보여 '장비 선택'에 집중.
+            // 옛 견적의 카탈로그 미연결(이름만 있는) 줄은 이름을 읽기전용으로 보여 주고 장비 선택으로 교체할 수 있다.
             const hasEquipment = r.equipmentId !== "" || r.name.trim() !== "";
             return (
               <li key={i} className="flex flex-col gap-4 py-5 first:pt-1 last:pb-1">
-                {/* 장비 사진(가로 넓게) + 사양표 — 장비 선택/직접입력 후에만 표시 */}
+                {/* 장비 사진(가로 넓게) + 사양표 — 장비를 고른 뒤(또는 옛 이름 입력 줄)에만 표시 */}
                 {hasEquipment && (
                 <div className="flex flex-col gap-5 sm:flex-row">
                   {eq?.image ? (
@@ -167,30 +168,25 @@ export function QuoteLinesEditor({
                 </div>
                 )}
 
-                {/* 장비 선택/변경(드롭다운) + 직접입력 이름 + 삭제 — 빈 줄에도 항상 표시 */}
+                {/* 장비 선택/변경(모달) + 삭제 — 빈 줄에도 항상 표시 */}
                 <div className={`flex flex-wrap items-center gap-x-3 gap-y-2${hasEquipment ? " border-t border-border pt-3" : ""}`}>
                   <span className="text-small text-muted">
-                    {hasEquipment ? "다른 장비로 변경하려면 우측 드롭다운에서 선택하세요." : "견적에 넣을 장비를 선택하거나 이름을 직접 입력하세요."}
+                    {r.equipmentId !== ""
+                      ? "다른 장비로 바꾸려면 [장비 변경]을 누르세요."
+                      : hasEquipment
+                        ? "카탈로그에 없는 기존 입력 장비입니다. [장비 변경]으로 카탈로그 장비로 교체할 수 있습니다."
+                        : "[장비 선택] 버튼을 눌러 견적에 넣을 장비를 고르세요."}
                   </span>
-                  {/* 이름칸 + [드롭다운·삭제] — 오른쪽 정렬 그룹. 삭제(×)는 드롭다운과 한 덩어리로 붙어 줄바꿈돼도 분리되지 않음 */}
+                  {/* [장비 선택·삭제] — 오른쪽 정렬 그룹. 삭제(×)는 버튼과 한 덩어리로 붙어 줄바꿈돼도 분리되지 않음 */}
                   <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-                    {r.equipmentId === "" && (
-                      <input
-                        aria-label="장비 이름"
-                        value={r.name}
-                        onChange={(e) => updateItem(i, { name: e.target.value })}
-                        disabled={disabled}
-                        placeholder="장비명 직접 입력"
-                        className="w-full min-w-0 rounded-md border border-border bg-surface px-2 py-1 text-body text-text sm:w-48"
-                      />
-                    )}
                     <span className="flex shrink-0 items-center gap-1">
                       <EquipmentPickerButton
                         catalog={catalog}
                         value={r.equipmentId}
                         onChange={(id) => selectEquipment(i, id)}
                         disabled={disabled}
-                        clearLabel="직접 입력"
+                        clearLabel="선택 해제"
+                        hasSelection={hasEquipment}
                       />
                       <button
                         type="button"
@@ -205,7 +201,7 @@ export function QuoteLinesEditor({
                   </div>
                 </div>
 
-                {/* 장비 비고 · 포함 옵션 — 장비 선택/직접입력 후에만 표시 */}
+                {/* 장비 비고 · 포함 옵션 — 장비를 고른 뒤(또는 옛 이름 입력 줄)에만 표시 */}
                 {hasEquipment && (
                   <input
                     aria-label="장비 비고"

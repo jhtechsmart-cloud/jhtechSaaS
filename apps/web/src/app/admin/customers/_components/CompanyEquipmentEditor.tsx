@@ -124,7 +124,7 @@ function EquipmentRow({
         ))}
       </div>
 
-      {/* 카탈로그 select — mode=catalog 에만 렌더. 토글 전환 시 반대 필드는 setValue로 초기화됨. */}
+      {/* 카탈로그 장비 선택 버튼(모달) — mode=catalog 에만 렌더. 토글 전환 시 반대 필드는 setValue로 초기화됨. */}
       {mode === "catalog" ? (
         <>
           {/* 값은 RHF가 보관(hidden) — 모달 선택 시 setValue로 갱신. 해제 문구는 기존 빈 옵션과 동등. */}
@@ -134,6 +134,7 @@ function EquipmentRow({
             value={currentEquipmentId ?? ""}
             onChange={(id) => setValue(`equipment.${index}.equipment_id`, id, { shouldDirty: true, shouldValidate: true })}
             clearLabel="선택 해제"
+            showName
             className="min-w-[160px]"
           />
         </>

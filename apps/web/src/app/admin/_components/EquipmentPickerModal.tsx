@@ -80,9 +80,9 @@ export function EquipmentPickerModal({
         aria-modal="true"
         aria-label="장비 선택"
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[90dvh] w-full max-w-xl flex-col gap-3 rounded-t-2xl bg-surface p-5 shadow-card sm:rounded-2xl"
+        className="flex h-[min(640px,85dvh)] w-full max-w-4xl flex-col gap-3 rounded-t-2xl bg-surface p-5 shadow-card sm:rounded-2xl"
       >
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex shrink-0 items-start justify-between gap-3">
           <h2 className="text-h2 font-semibold text-text">장비 선택</h2>
           <button type="button" onClick={onClose} aria-label="닫기" className="min-h-11 min-w-11 rounded-full text-muted hover:bg-surface-2">
             ✕
@@ -99,9 +99,9 @@ export function EquipmentPickerModal({
           onKeyDown={onInputKey}
           placeholder="장비명·모델명 검색"
           aria-label="장비 검색"
-          className="min-h-10 rounded-md border border-border bg-surface px-3 text-body text-text"
+          className="min-h-10 shrink-0 rounded-md border border-border bg-surface px-3 text-body text-text"
         />
-        <div role="tablist" aria-label="분류" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+        <div role="tablist" aria-label="분류" className="-mx-1 flex shrink-0 gap-2 overflow-x-auto px-1 pb-1">
           {[null, ...tabs].map((t) => (
             <button
               key={t ?? "__all"}
@@ -119,9 +119,12 @@ export function EquipmentPickerModal({
             </button>
           ))}
         </div>
-        {chips.length > 0 && (
-          <div className="flex flex-wrap gap-2" aria-label="소분류">
-            {[null, ...chips].map((c) => (
+        {/* 소분류 칩 줄 — 있든 없든 높이를 고정해 모달이 흔들리지 않게 한다 */}
+        <div className="flex h-8 shrink-0 items-center gap-2 overflow-x-auto" aria-label="소분류">
+          {chips.length === 0 ? (
+            <span className="text-micro text-faint">{top === null ? "분류 탭을 고르면 소분류로 좁힐 수 있습니다" : "소분류 없음"}</span>
+          ) : (
+            [null, ...chips].map((c) => (
               <button
                 key={c ?? "__all"}
                 type="button"
@@ -130,23 +133,23 @@ export function EquipmentPickerModal({
                   setSub(c);
                   setActive(0);
                 }}
-                className={`rounded-full border px-3 py-1 text-micro font-semibold ${
+                className={`shrink-0 rounded-full border px-3 py-1 text-micro font-semibold ${
                   sub === c ? "border-accent bg-accent-soft text-accent" : "border-border bg-surface text-muted"
                 }`}
               >
                 {c ?? "전체"}
               </button>
-            ))}
-          </div>
-        )}
-        <div ref={listRef} className="min-h-[200px] flex-1 overflow-y-auto rounded-md border border-border">
+            ))
+          )}
+        </div>
+        <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto rounded-md border border-border">
           {flat.length === 0 ? (
             <p className="px-3 py-8 text-center text-small text-muted">검색 결과가 없습니다</p>
           ) : (
             groups.map((g) => (
               <div key={g.label}>
                 <p className="sticky top-0 bg-surface-2 px-3 py-1.5 text-micro font-semibold text-muted">{g.label}</p>
-                <ul>
+                <ul className="grid grid-cols-1 sm:grid-cols-2">
                   {g.items.map((it) => {
                     const isActive = flat[active]?.id === it.id;
                     return (
@@ -154,7 +157,7 @@ export function EquipmentPickerModal({
                         key={it.id}
                         data-active={isActive}
                         onMouseEnter={() => setActive(flat.findIndex((f) => f.id === it.id))}
-                        className={`flex items-center justify-between gap-3 border-t border-border px-3 py-2 ${isActive ? "bg-accent-soft" : ""}`}
+                        className={`flex items-center justify-between gap-3 border-t border-border px-3 py-2 sm:odd:border-r ${isActive ? "bg-accent-soft" : ""}`}
                       >
                         <span className="min-w-0">
                           <span className="block truncate text-body font-medium text-text">{it.name}</span>
@@ -181,7 +184,7 @@ export function EquipmentPickerModal({
         <button
           type="button"
           onClick={() => onSelect("")}
-          className="min-h-10 self-start rounded-md px-2 text-small text-muted underline hover:text-text"
+          className="min-h-10 shrink-0 self-start rounded-md px-2 text-small text-muted underline hover:text-text"
         >
           {clearLabel}
         </button>

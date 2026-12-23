@@ -3,13 +3,15 @@ import { useState } from "react";
 import type { PickerItem } from "@/lib/equipment/picker-filter";
 import { EquipmentPickerModal } from "./EquipmentPickerModal";
 
-// 기존 장비 <select> 자리의 트리거 — 선택된 장비명(없으면 "장비 선택…")을 보여주고 클릭하면 모달을 연다.
+// 기존 장비 <select> 자리의 트리거 — 미선택 = accent 채움 "장비 선택", 선택 후 = accent 테두리 "(장비명 ·) 장비 변경".
 export function EquipmentPickerButton({
   catalog,
   value,
   onChange,
   clearLabel,
   disabled,
+  showName = false,
+  hasSelection,
   className = "",
 }: {
   catalog: PickerItem[];
@@ -17,10 +19,14 @@ export function EquipmentPickerButton({
   onChange: (id: string) => void; // 선택 id(해제 시 "")
   clearLabel: string;
   disabled?: boolean;
+  showName?: boolean; // 버튼에 선택된 장비명도 표시(장비명이 다른 곳에 안 보이는 화면용)
+  hasSelection?: boolean; // 카탈로그 id 없이 이름만 있는 옛 줄도 '변경' 표기로 취급
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
   const selected = value ? catalog.find((c) => c.id === value) : undefined;
+  const changed = hasSelection ?? !!selected;
+  const label = changed ? (showName && selected ? `${selected.name} · 변경` : "장비 변경") : "장비 선택";
   return (
     <>
       <button
@@ -29,9 +35,11 @@ export function EquipmentPickerButton({
         aria-haspopup="dialog"
         disabled={disabled}
         onClick={() => setOpen(true)}
-        className={`max-w-[16rem] truncate rounded-md border border-border bg-surface px-2 py-1 text-left text-body text-text disabled:opacity-50 ${className}`}
+        className={`max-w-[18rem] truncate rounded-md border px-3 py-1.5 text-small font-semibold disabled:opacity-50 ${
+          changed ? "border-accent bg-surface text-accent hover:bg-accent-soft" : "border-accent bg-accent text-white hover:opacity-90"
+        } ${className}`}
       >
-        {selected ? selected.name : "장비 선택…"}
+        {label}
       </button>
       {open && (
         <EquipmentPickerModal
