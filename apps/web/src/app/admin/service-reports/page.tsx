@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 export default async function ServiceReportsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; period?: string }>;
+  searchParams: Promise<{ tab?: string; period?: string; q?: string; sym?: string }>;
 }) {
   const access = await requireServiceReportsRead();
   if (access.status === "forbidden") {
@@ -27,8 +27,10 @@ export default async function ServiceReportsPage({
   const sp = await searchParams;
   const tab = isReportTabKey(sp.tab) ? sp.tab : defaultTabFor(access.permissions);
   const period = sp.period === "month" ? "month" : "all";
+  const q = (sp.q ?? "").slice(0, 50);
+  const sym = (sp.sym ?? "").slice(0, 50);
   const [res, kpiRes, countRes] = await Promise.all([
-    adminListReportsAction(tab, period),
+    adminListReportsAction(tab, period, { company: q, symptom: sym }),
     adminKpisAction(),
     adminTabCountsAction(period),
   ]);
@@ -59,6 +61,8 @@ export default async function ServiceReportsPage({
           counts={counts}
           tab={tab}
           period={period}
+          q={q}
+          sym={sym}
           canResolveFollow={canResolveFollow(access.permissions)}
         />
       )}
