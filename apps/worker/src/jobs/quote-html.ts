@@ -1,4 +1,4 @@
-import { SUPPLIER } from "@jhtechsaas/shared";
+import { formatQuoteRecipient, SUPPLIER } from "@jhtechsaas/shared";
 
 export type QuoteHtmlItem = { name: string; qtyLabel: string; unitPrice: number; amount: number; remark?: string };
 export type QuoteHtmlIncluded = { name: string; qtyLabel: string };
@@ -133,10 +133,9 @@ export function renderQuoteHtml(d: QuoteHtmlData): string {
     : "";
   const notes = d.notes.map((n, i) => `<div class="note">${i + 1}. ${esc(n)}</div>`).join("");
   // 수신처 담당자·직책 — 연결 고객이 있을 때만(공개폼 의뢰는 둘 다 null → 회사명만). 빈 값은 제외.
-  const recipientContact = [d.recipientManager, d.recipientTitle]
-    .filter((s): s is string => !!s && s.trim() !== "")
-    .map(esc)
-    .join(" ");
+  // 조합 규칙은 shared(formatQuoteRecipient) — 웹의 발행 전 확인 팝업과 동일 규칙.
+  const { contact } = formatQuoteRecipient({ company: d.recipient, manager: d.recipientManager, title: d.recipientTitle });
+  const recipientContact = contact ? esc(contact) : "";
 
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>
 @font-face{font-family:'KR';src:url("${d.fontDataUri}");}
