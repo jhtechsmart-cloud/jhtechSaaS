@@ -160,9 +160,11 @@ body{position:relative;width:210mm;min-height:296mm;color:#111;font-size:13px;
 .meta div{line-height:1.7;}
 .meta .ml{display:inline-block;width:74px;}
 .recipient-row{margin-top:auto;padding-top:10px;padding-bottom:3px;text-align:right;border-bottom:2.5px solid #111;}
-/* 수신처 = 회사명 + (담당자·직책)님 귀하. 담당자·직책이 붙어 길어지므로 회사명도 축소(이전 24px). */
+/* 수신처 = 회사명 + (담당자·직책)님 귀하. 고객 표기(회사명·담당자)는 같은 18px/700, '귀하'만 작게.
+   길면 keep-all 단어 단위로 우측정렬 줄바꿈(가로 넘침 없음). */
+.recipient-row{word-break:keep-all;}
 .recipient{font-size:18px;font-weight:700;}
-.rcontact{font-size:13px;font-weight:600;margin-left:6px;}
+.rcontact{font-size:18px;font-weight:700;margin-left:6px;}
 .rsuffix{font-size:13px;font-weight:500;margin-left:6px;}
 .supplier{position:relative;width:54%;font-size:12px;}
 .supplier table{width:100%;border-collapse:collapse;background:rgba(255,255,255,.85);}

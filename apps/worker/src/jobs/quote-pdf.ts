@@ -1,3 +1,4 @@
+import { resolveRecipientContact } from "./quote-recipient";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DEFAULT_QUOTE_NOTES, formatKstKoreanDate, matchEquipmentName, normalizeQuoteNotes, numberToKoreanAmount, parseSpecs, selectPdfSpecItems } from "@jhtechsaas/shared";
 import { buildQuotePdf } from "./render-quote-pdf";
@@ -75,7 +76,7 @@ export async function processQuotePdfJob(
       "id, quote_no, items, options, supply_price, issued_at, application_id, spec_selection, notes, " +
         "assignee:assignee_id(name, phone), " +
         // 수신처 = 의뢰 회사명 + (연결된 고객의 담당자·직책). company_id 없는 공개폼 의뢰는 customer=null.
-        "application:application_id(company, equipment_id, customer:company_id(manager, manager_title))",
+        "application:application_id(company, ceo, equipment_id, customer:company_id(manager, manager_title))",
     )
     .eq("id", quoteId)
     .single();
@@ -86,6 +87,7 @@ export async function processQuotePdfJob(
   // 임베디드 to-one 관계는 supabase-js가 단일 객체로 추론하지만 런타임 형식 방어 캐스트.
   const app = q.application as {
     company?: string;
+    ceo?: string | null;
     equipment_id?: string | null;
     customer?: { manager?: string | null; manager_title?: string | null } | null;
   } | null;
@@ -158,9 +160,8 @@ export async function processQuotePdfJob(
     assigneeName: assignee?.name ?? "담당자",
     assigneePhone: assignee?.phone ?? null,
     recipient: app?.company ?? "고객",
-    // 연결된 고객의 담당자·직책(없으면 null=공개폼 의뢰 → 회사명만 표기).
-    recipientManager: app?.customer?.manager ?? null,
-    recipientTitle: app?.customer?.manager_title ?? null,
+    // 연결된 고객의 담당자·직책. 고객 미연결(공개폼 의뢰)이거나 담당자가 비어 있으면 의뢰에 적힌 이름(ceo)으로 폴백(직책은 없음).
+    ...resolveRecipientContact(app?.customer, app?.ceo),
     supplyPrice,
     koreanAmount: numberToKoreanAmount(supplyPrice),
     items: htmlItems,

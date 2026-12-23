@@ -152,6 +152,12 @@ describe("renderQuoteHtml", () => {
     expect(html).toContain("홍길동 과장님");
     expect(html).toContain('class="rcontact"');
   });
+  test("고객 표기(회사명·담당자)는 같은 18px/700, 귀하만 작게", () => {
+    const html = renderQuoteHtml(base);
+    expect(html).toContain(".recipient{font-size:18px;font-weight:700;}");
+    expect(html).toContain(".rcontact{font-size:18px;font-weight:700;");
+    expect(html).toContain(".rsuffix{font-size:13px;");
+  });
   test("담당자·직책 없으면(공개폼 의뢰) 회사명만 — 담당자 span·'님' 미출력", () => {
     const html = renderQuoteHtml({ ...base, recipientManager: null, recipientTitle: null });
     expect(html).toContain("예일아트");
