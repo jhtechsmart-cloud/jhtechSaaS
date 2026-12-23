@@ -2,6 +2,7 @@ import { can } from "@jhtechsaas/shared";
 import { notFound } from "next/navigation";
 import { requireCustomersEdit } from "@/lib/auth/guard";
 import { getCompany, listAssignableStaff } from "@/lib/customers/queries";
+import { firstPhotoPath } from "@/lib/equipment/images";
 import { listCategoryTree, listEquipment } from "@/lib/equipment/queries";
 import { updateCustomer } from "@/lib/customers/actions";
 import type { Equipment } from "@jhtechsaas/shared";
@@ -51,13 +52,14 @@ export default async function EditCustomerPage({
   if (!company) notFound();
 
   // active 장비만 카탈로그로 제공
-  const catalog: (Pick<Equipment, "id" | "name" | "model"> & { categoryGroup: EquipmentGroupKey | null })[] = equipmentAll
+  const catalog: (Pick<Equipment, "id" | "name" | "model"> & { categoryGroup: EquipmentGroupKey | null; image: string | null })[] = equipmentAll
     .filter((e) => e.status === "active")
     .map((e) => ({
       id: e.id,
       name: e.name,
       model: e.model ?? null,
-      categoryGroup: resolveEquipmentGroup(e.category_id, categoryNodes), // 드롭다운 분류 그룹
+      categoryGroup: resolveEquipmentGroup(e.category_id, categoryNodes), // 선택 모달 분류 그룹
+      image: firstPhotoPath(e.photos), // 선택 모달 썸네일
     }));
 
   // DB row → CompanyFormValues 변환

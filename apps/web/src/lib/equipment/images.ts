@@ -42,6 +42,12 @@ export function buildPublicImageUrl(supabaseUrl: string, path: string): string {
 }
 
 // 경로 → public URL(env 래퍼). 서버 컴포넌트·클라 양쪽 사용(NEXT_PUBLIC_*).
+// 장비 대표 사진 경로(photos[0]) — 목록·선택 모달 썸네일용. 없거나 비어 있으면 null.
+export function firstPhotoPath(photos: readonly string[] | null | undefined): string | null {
+  const p = photos?.[0];
+  return p ? p : null;
+}
+
 export function publicImageUrl(path: string): string {
   const { NEXT_PUBLIC_SUPABASE_URL } = getPublicEnv();
   return buildPublicImageUrl(NEXT_PUBLIC_SUPABASE_URL, path);

@@ -1,5 +1,8 @@
 "use client";
+import Image from "next/image";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { publicImageUrl } from "@/lib/equipment/images";
+import { SpecGroupIcon } from "@/components/SpecGroupIcon";
 import { groupEquipmentOptions } from "@/lib/equipment/option-groups";
 import {
   filterPickerItems,
@@ -159,9 +162,17 @@ export function EquipmentPickerModal({
                         key={it.id}
                         data-active={isActive}
                         onMouseEnter={() => setActive(flat.findIndex((f) => f.id === it.id))}
-                        className={`flex items-center justify-between gap-3 border-t border-border px-3 py-2 sm:odd:border-r ${isActive ? "bg-accent-soft" : ""}`}
+                        className={`flex items-center gap-3 border-t border-border px-3 py-2 sm:odd:border-r ${isActive ? "bg-accent-soft" : ""}`}
                       >
-                        <span className="min-w-0">
+                        {/* 썸네일 56px 고정 — 사진 유무와 무관하게 행 높이 일정. next/image 최적화(원본 최대 5MB 리사이즈) */}
+                        {it.image ? (
+                          <Image src={publicImageUrl(it.image)} alt="" width={56} height={56} sizes="56px" className="h-14 w-14 shrink-0 rounded-sm bg-surface-2 object-cover" />
+                        ) : (
+                          <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-sm bg-surface-2 text-faint">
+                            <SpecGroupIcon icon="box" className="h-6 w-6" />
+                          </span>
+                        )}
+                        <span className="min-w-0 flex-1">
                           <span className="block truncate text-body font-medium text-text">{it.name}</span>
                           {it.model && <span className="block truncate font-mono text-micro text-muted">{it.model}</span>}
                         </span>

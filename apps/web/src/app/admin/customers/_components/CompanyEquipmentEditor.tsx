@@ -16,7 +16,7 @@ import { EquipmentPickerButton } from "../../_components/EquipmentPickerButton";
 type FormInput = z.input<typeof companyFormSchema>;
 
 // 카탈로그 아이템 — active 장비만 전달받음
-type CatalogItem = Pick<Equipment, "id" | "name" | "model"> & { categoryGroup?: EquipmentGroupKey | null };
+type CatalogItem = Pick<Equipment, "id" | "name" | "model"> & { categoryGroup?: EquipmentGroupKey | null; image?: string | null };
 
 // 장비 행 에디터 — 카탈로그(equipment_id) vs 직접입력(label) 토글 세그먼트.
 // XOR 보장: 카탈로그 선택 시 label 무효화, 직접입력 시 equipment_id 무효화.

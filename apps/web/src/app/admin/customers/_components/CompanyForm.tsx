@@ -25,7 +25,7 @@ import { StickyFormFooter } from "./StickyFormFooter";
 import type { EquipmentGroupKey } from "@/lib/equipment/option-groups";
 
 // 카탈로그(active 장비만)
-type CatalogItem = Pick<Equipment, "id" | "name" | "model"> & { categoryGroup?: EquipmentGroupKey | null };
+type CatalogItem = Pick<Equipment, "id" | "name" | "model"> & { categoryGroup?: EquipmentGroupKey | null; image?: string | null };
 
 // createCustomer / updateCustomer 액션 타입 호환 시그니처
 type CustomerAction = (

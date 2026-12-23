@@ -6,6 +6,7 @@ export interface PickerItem {
   id: string;
   name: string;
   model?: string | null;
+  image?: string | null; // 대표 사진 storage 경로(photos[0]) — 모달 썸네일
   categoryGroup?: EquipmentGroupKey | null;
 }
 
