@@ -252,7 +252,7 @@ export function Step8Summary({
       .upload(path, engBlob, { contentType: "image/png" });
     setBusy("");
     if (upErr) {
-      setError("기사 서명 업로드 실패 — 네트워크 확인 후 다시 시도해 주세요 (서명은 유지됩니다)");
+      setError("엔지니어 서명 업로드 실패 — 네트워크 확인 후 다시 시도해 주세요 (서명은 유지됩니다)");
       return;
     }
     patch({ engineer_signature_path: path });
@@ -393,7 +393,7 @@ export function Step8Summary({
           <p className="text-small text-muted">고객 서명이 끝나면 기사 본인 서명을 받습니다.</p>
         ) : engSigned ? (
           <div className="flex items-center justify-between">
-            <p className="text-body font-semibold text-accent">✓ 기사 서명 완료</p>
+            <p className="text-body font-semibold text-accent">✓ 엔지니어 서명 완료</p>
             <button
               type="button"
               onClick={() => {
@@ -408,16 +408,16 @@ export function Step8Summary({
         ) : (
           <>
             <p className="mb-3 text-small text-muted">
-              기사 본인 서명 — 결재 담당 칸에 표시됩니다. 서명 후 내용을 바꾸면 다시 서명해야 합니다.
+              엔지니어 본인 서명 — 결재 담당 칸에 표시됩니다. 서명 후 내용을 바꾸면 다시 서명해야 합니다.
             </p>
-            <SignaturePad onChange={setEngBlob} label="기사 서명 입력" />
+            <SignaturePad onChange={setEngBlob} label="엔지니어 서명 입력" />
             <button
               type="button"
               disabled={!engBlob || busy !== ""}
               onClick={() => void saveEngineerSignature()}
               className="mt-3 min-h-12 w-full rounded-full bg-accent text-body font-bold text-white disabled:opacity-40"
             >
-              {busy === "upload-eng" ? "서명 저장 중…" : "기사 서명 저장"}
+              {busy === "upload-eng" ? "서명 저장 중…" : "엔지니어 서명"}
             </button>
           </>
         )}

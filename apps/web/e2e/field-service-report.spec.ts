@@ -35,9 +35,9 @@ async function drawSignature(page: Page, label: string) {
 // #285 #B' — 고객 서명 뒤 기사 본인 서명(결재 '담당' 칸). 기사 서명 전엔 확정 비활성.
 async function signEngineer(page: Page) {
   await expect(page.getByRole("button", { name: "리포트 확정" })).toBeDisabled();
-  await drawSignature(page, "기사 서명 입력");
-  await page.getByRole("button", { name: "기사 서명 저장" }).click();
-  await expect(page.getByText("✓ 기사 서명 완료")).toBeVisible({ timeout: 15_000 });
+  await drawSignature(page, "엔지니어 서명 입력");
+  await page.getByRole("button", { name: "엔지니어 서명", exact: true }).click();
+  await expect(page.getByText("✓ 엔지니어 서명 완료")).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole("button", { name: "리포트 확정" })).toBeEnabled();
 }
 
