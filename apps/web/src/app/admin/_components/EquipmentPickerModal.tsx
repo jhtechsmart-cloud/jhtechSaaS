@@ -152,8 +152,12 @@ export function EquipmentPickerModal({
             <p className="px-3 py-8 text-center text-small text-muted">검색 결과가 없습니다</p>
           ) : (
             groups.map((g) => (
-              <div key={g.label}>
-                <p className="sticky top-0 bg-surface-2 px-3 py-1.5 text-micro font-semibold text-muted">{g.label}</p>
+              <div key={g.label} className="mt-3 first:mt-0">
+                {/* 분류 그룹 제목 — 왼쪽 정렬, 본문색 굵게 + accent 좌측 막대 + 하단 구분선, 개수는 mono. 2열 grid 밖(전체 폭) */}
+                <p className="sticky top-0 z-10 flex items-baseline justify-start gap-2 border-b border-l-4 border-b-border border-l-accent bg-surface-2 px-3 py-2 text-left text-body font-bold text-text">
+                  {g.label}
+                  <span className="font-mono text-micro font-medium tabular-nums text-muted">{g.items.length}</span>
+                </p>
                 <ul className="grid grid-cols-1 sm:grid-cols-2">
                   {g.items.map((it) => {
                     const isActive = flat[active]?.id === it.id;
