@@ -129,7 +129,7 @@ export function ReportTable({
           type="search"
           value={symInput}
           onChange={(e) => setSymInput(e.target.value)}
-          placeholder="증상 (고장 분류·진단)"
+          placeholder="증상·조치·부품 검색"
           aria-label="증상 검색"
           maxLength={50}
           className="min-h-9 w-56 rounded-sm border border-border bg-surface px-3 text-small text-text"

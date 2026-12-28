@@ -26,11 +26,21 @@ describe("report-search", () => {
   });
 
   it("or 필터 = 진단 ilike + 항목 겹침(큰따옴표 인용)", () => {
-    expect(buildSymptomOr("노즐", ITEMS)).toBe('diagnosis.ilike.%노즐%,faults.ov.{"헤드 노즐 막힘","데드노즐·헤드 단선"}');
+    expect(buildSymptomOr("노즐", ITEMS)).toBe(
+      'diagnosis.ilike.%노즐%,action_text.ilike.%노즐%,follow_memo.ilike.%노즐%,service_report_parts_text.ilike.%노즐%,faults.ov.{"헤드 노즐 막힘","데드노즐·헤드 단선"}',
+    );
   });
 
+  it("or 구분자·와일드카드가 든 검색어도 컬럼 필터를 깨지 않음(sanitize 후 5컬럼 모두 동일 값)", () => {
+    const r = buildSymptomOr('a,b(c)"d%e_f*g\\h', ITEMS)!;
+    expect(r).not.toMatch(/[()"*\\]/);
+    expect(r.split(",")).toHaveLength(4); // 쉼표는 필터 구분자뿐(검색어 안의 쉼표 제거됨)
+    expect(r).toContain("service_report_parts_text.ilike.%abcdefgh%");
+  });
   it("사전에 없는 검색어는 진단만, 빈 검색어는 null", () => {
-    expect(buildSymptomOr("소음", ITEMS)).toBe("diagnosis.ilike.%소음%");
+    expect(buildSymptomOr("소음", ITEMS)).toBe(
+      "diagnosis.ilike.%소음%,action_text.ilike.%소음%,follow_memo.ilike.%소음%,service_report_parts_text.ilike.%소음%",
+    );
     expect(buildSymptomOr("  ", ITEMS)).toBeNull();
   });
 

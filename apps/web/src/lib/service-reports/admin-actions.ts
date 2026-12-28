@@ -158,7 +158,7 @@ function applyTabFilter<T extends { eq: (c: string, v: unknown) => T; in: (c: st
   }
 }
 
-// 업체명·증상 검색(서버 필터) — 300건 창 밖 데이터도 찾는다. 증상 = 고장 분류 항목 부분일치 + 진단 ilike.
+// 업체명·증상 검색(서버 필터) — 300건 창 밖 데이터도 찾는다. 증상 = 고장 분류 항목 + 진단·조치·후속 메모·부품 이름(computed field).
 const ALL_FAULT_ITEMS: readonly string[] = FAULT_GROUPS.flatMap((g) => g.items);
 function applySearch<T extends { ilike: (c: string, v: string) => T; or: (f: string) => T }>(
   q: T,
