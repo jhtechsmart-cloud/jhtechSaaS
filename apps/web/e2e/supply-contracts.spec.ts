@@ -2,7 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 
 // 상품공급계약서 작성 E2E.
 // REST(service_role)로 고객 미연결 의뢰(admin 배정) + 발행 견적 시드 → admin 로그인 → 의뢰 상세 →
-// '계약서' 진입 → 자동채움·대금 경고·임시저장·발행 잠금·수정(새 버전) V2 확인,
+// '상품공급계약서' 진입 → 자동채움·대금 경고·임시저장·발행 잠금·수정(새 버전) V2 확인,
 // 별도 영업 계정(해당 의뢰 담당 아님·view_all 없음)은 계약서 URL 접근 시 '찾을 수 없음'.
 const LOCAL_SUPABASE_URL = "http://127.0.0.1:54321";
 const LOCAL_SERVICE_ROLE_KEY =
@@ -114,10 +114,12 @@ test.describe.serial("상품공급계약서 작성 E2E", () => {
     await expect(page.getByLabel("납품예정일")).toHaveValue("2027-01-15");
     await expect(page.getByLabel(/^품목 1 상세 \d$/)).toHaveCount(3);
 
-    // 3) 대금 합계 경고 — 계약금만 입력하면 경고, 잔금까지 채워 총액과 같아지면 사라짐
+    // 3) 대금 — 계약금·잔금은 공급가 기준, V.A.T 행은 합계의 10%로 자동. 계약금만이면 경고, 잔금까지 채워 총액과 같아지면 사라짐
     await page.getByLabel("계약금 금액").fill("10000000");
+    await expect(page.getByLabel("V.A.T 금액")).toHaveValue("1,000,000");
     await expect(page.getByText("대금 합계가 총액과 다릅니다")).toBeVisible();
-    await page.getByLabel("잔금 금액").fill("17500000");
+    await page.getByLabel("잔금 금액").fill("15000000");
+    await expect(page.getByLabel("V.A.T 금액")).toHaveValue("2,500,000");
     await expect(page.getByText("대금 합계가 총액과 다릅니다")).toHaveCount(0);
 
     // 4) 특기사항 → 임시저장 → 새로고침 후 유지

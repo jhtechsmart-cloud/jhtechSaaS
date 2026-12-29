@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SupplyContractDetailsSchema, buildSupplyContractPrefill, type SupplyContractDetails } from "@jhtechsaas/shared";
-import { contractIssueMessage, mergeQuoteReload, paymentsMismatch, paymentsSum } from "./form";
+import { contractIssueMessage, mergeQuoteReload, paymentsMismatch, paymentsSum, withAutoPaymentVat } from "./form";
 
 // 계약서 작성 폼 순수 로직 — 대금 합계 검증·견적 재불러오기 병합.
 function base(): SupplyContractDetails {
@@ -71,5 +71,30 @@ describe("contractIssueMessage", () => {
     d.buyer.name = "";
     const r = SupplyContractDetailsSchema.safeParse(d);
     if (!r.success) expect(contractIssueMessage(r.error.issues[0])).toBe("상호를 입력하세요");
+  });
+});
+
+describe("withAutoPaymentVat", () => {
+  it("계약금·중도금·잔금 합계의 10%(반올림)로 V.A.T 행을 채운다", () => {
+    const d = base();
+    d.payments.deposit.amount = 20_000_000;
+    d.payments.interim1.amount = 5_000_005;
+    d.payments.balance.amount = 50_000_000;
+    const p = withAutoPaymentVat(d.payments);
+    expect(p.vat.amount).toBe(7_500_001); // round(75,000,005 × 0.1)
+    expect(p.deposit.amount).toBe(20_000_000);
+  });
+  it("공급가 기준 대금 + 자동 VAT = 총액이면 불일치 경고가 없다", () => {
+    const d = base();
+    d.payments.deposit.amount = 25_000_000;
+    d.payments.balance.amount = 50_000_000;
+    d.payments = withAutoPaymentVat(d.payments);
+    expect(paymentsMismatch(d)).toBe(false);
+  });
+  it("위쪽 금액이 모두 비면 V.A.T 금액도 비운다(지급방식·일자·비고는 유지)", () => {
+    const d = base();
+    d.payments.vat = { method: "현금", amount: 1_000, date: "2027-01-01", note: "메모" };
+    const p = withAutoPaymentVat(d.payments);
+    expect(p.vat).toEqual({ method: "현금", amount: null, date: "2027-01-01", note: "메모" });
   });
 });

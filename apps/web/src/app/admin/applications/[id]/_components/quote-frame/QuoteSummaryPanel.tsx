@@ -89,9 +89,18 @@ export function QuoteSummaryPanel({
             )}
           </div>
         )}
-        {/* 출고의뢰서 — 발행 견적이 있으면(보던 버전 무관) 노출. 견적 문서(수정·PDF·메일)와 결이 달라 구분선 아래 별도 산출물로. */}
+        {/* 상품공급계약서·출고의뢰서 — 발행 견적이 있으면(보던 버전 무관) 노출. 견적 문서(수정·PDF·메일)와 결이 달라 구분선 아래 별도 산출물로. */}
         {hasIssuedQuote && (canReleaseOrder || canContract) && (
           <div className="mt-2 flex flex-col gap-2 border-t border-border pt-2">
+            {canContract && hasIssuedQuote && (
+              <Link
+                href={`/admin/applications/${applicationId}/contract`}
+                className="block rounded-md border border-accent py-2 text-center text-small font-semibold text-accent hover:bg-mint"
+                data-testid="contract-link"
+              >
+                상품공급계약서
+              </Link>
+            )}
             {canReleaseOrder && hasIssuedQuote && (
               <Link
                 href={`/admin/applications/${applicationId}/release-order`}
@@ -99,15 +108,6 @@ export function QuoteSummaryPanel({
                 data-testid="release-order-link"
               >
                 출고의뢰서
-              </Link>
-            )}
-            {canContract && hasIssuedQuote && (
-              <Link
-                href={`/admin/applications/${applicationId}/contract`}
-                className="block rounded-md border border-accent py-2 text-center text-small font-semibold text-accent hover:bg-mint"
-                data-testid="contract-link"
-              >
-                계약서
               </Link>
             )}
           </div>

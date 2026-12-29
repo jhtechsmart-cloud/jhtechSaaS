@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SupplyContractDetailsSchema, type SupplyContractDetails } from "@jhtechsaas/shared";
-import { pairDetailLines, renderContractHtml, type ContractHtmlData } from "./contract-html";
+import { emptyPaymentRuns, pairDetailLines, renderContractHtml, type ContractHtmlData } from "./contract-html";
 
 // 상품공급계약서 HTML 조립 — 양식 문구·금액·품목·대금표·약관·이스케이프.
 const payment = (over: Partial<SupplyContractDetails["payments"]["deposit"]> = {}) => ({
@@ -156,5 +156,50 @@ describe("pairDetailLines", () => {
       ["a", "b"],
       ["c"],
     ]);
+  });
+});
+
+describe("대금표 빈 칸 사선", () => {
+  const slashCount = (html: string) => (html.match(/class="pay-slash"/g) ?? []).length;
+
+  it("지급방식·금액이 모두 빈 연속 행을 하나로 묶는다(샘플처럼 중도금1~3 = 사선 1줄)", () => {
+    const d = details();
+    expect(emptyPaymentRuns(d.payments)).toEqual([
+      [1, 3], // 중도금(1)~(3)
+      [5, 5], // V.A.T
+    ]);
+    expect(slashCount(renderContractHtml(make()))).toBe(2);
+  });
+
+  it("지급방식이나 금액 중 하나라도 있으면 그 행은 사선 없음", () => {
+    const base = details().payments;
+    const payments = {
+      ...base,
+      interim2: { ...base.interim2, method: "현금" }, // 방식만
+      vat: { ...base.vat, amount: 7_500_000 }, // 금액만
+    };
+    expect(emptyPaymentRuns(payments)).toEqual([
+      [1, 1],
+      [3, 3],
+    ]);
+  });
+
+  it("일자·비고만 있는 행은 비어 있는 것으로 본다", () => {
+    const base = details().payments;
+    const payments = { ...base, interim1: { ...base.interim1, date: "2026-09-30", note: "메모" } };
+    expect(emptyPaymentRuns(payments)[0]).toEqual([1, 3]);
+  });
+
+  it("6행이 모두 채워지면 사선이 없다", () => {
+    const filled = { method: "현금", amount: 1, date: null, note: "" };
+    const html = renderContractHtml(
+      make({
+        payments: {
+          deposit: filled, interim1: filled, interim2: filled,
+          interim3: filled, balance: filled, vat: filled,
+        },
+      }),
+    );
+    expect(slashCount(html)).toBe(0);
   });
 });

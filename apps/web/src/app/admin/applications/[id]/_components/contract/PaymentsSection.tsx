@@ -1,15 +1,18 @@
 "use client";
 import { CONTRACT_LIMITS as L, PAYMENT_KEYS, PAYMENT_LABELS, contractTotals, type PaymentKey, type SupplyContractDetails } from "@jhtechsaas/shared";
 import { SectionHead } from "@/components/release-form-controls";
-import { paymentsMismatch, paymentsSum } from "@/lib/supply-contracts/form";
+import { paymentsMismatch, paymentsSum, withAutoPaymentVat } from "@/lib/supply-contracts/form";
 import { CellInput, MoneyField } from "./fields";
 
 type Payments = SupplyContractDetails["payments"];
 
-// 대금 지급 6행 표 — 합계가 총액과 다르면 경고만(저장·발행은 막지 않는다).
+// 대금 지급 6행 표 — 계약금·중도금·잔금은 공급가 기준, V.A.T 행은 자동 10%. 합계가 총액과 다르면 경고만(저장·발행은 막지 않는다).
 export function PaymentsSection({ details, onChange }: { details: SupplyContractDetails; onChange: (p: Payments) => void }) {
-  const set = (k: PaymentKey, patch: Partial<Payments[PaymentKey]>) =>
-    onChange({ ...details.payments, [k]: { ...details.payments[k], ...patch } });
+  const set = (k: PaymentKey, patch: Partial<Payments[PaymentKey]>) => {
+    const next = { ...details.payments, [k]: { ...details.payments[k], ...patch } };
+    // 계약금·중도금·잔금 금액이 바뀌면 V.A.T 행을 합계의 10%로 다시 맞춘다(V.A.T 행 자체는 직접 수정 가능).
+    onChange(k !== "vat" && "amount" in patch ? withAutoPaymentVat(next) : next);
+  };
   const mismatch = paymentsMismatch(details);
   return (
     <section>
@@ -19,7 +22,7 @@ export function PaymentsSection({ details, onChange }: { details: SupplyContract
           <thead className="bg-surface-2 text-micro text-muted">
             <tr>
               <th className="px-3 py-2 text-left font-semibold">구분</th>
-              <th className="px-3 py-2 text-left font-semibold">방법</th>
+              <th className="px-3 py-2 text-left font-semibold">지급방식</th>
               <th className="px-3 py-2 text-right font-semibold">금액</th>
               <th className="px-3 py-2 text-left font-semibold">일자</th>
               <th className="px-3 py-2 text-left font-semibold">비고</th>
@@ -32,7 +35,7 @@ export function PaymentsSection({ details, onChange }: { details: SupplyContract
               return (
                 <tr key={k} className="border-t border-border">
                   <th scope="row" className="px-3 py-1.5 text-left font-medium text-text">{label}</th>
-                  <td className="px-2 py-1.5"><CellInput label={`${label} 방법`} maxLength={L.payMethod} value={p.method} onChange={(v) => set(k, { method: v })} /></td>
+                  <td className="px-2 py-1.5"><CellInput label={`${label} 지급방식`} maxLength={L.payMethod} value={p.method} onChange={(v) => set(k, { method: v })} /></td>
                   <td className="px-2 py-1.5"><MoneyField hideLabel label={`${label} 금액`} value={p.amount} onChange={(v) => set(k, { amount: v })} /></td>
                   <td className="px-2 py-1.5"><CellInput type="date" label={`${label} 일자`} value={p.date ?? ""} onChange={(v) => set(k, { date: v === "" ? null : v })} /></td>
                   <td className="px-2 py-1.5"><CellInput label={`${label} 비고`} maxLength={L.payNote} value={p.note} onChange={(v) => set(k, { note: v })} /></td>

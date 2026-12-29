@@ -224,6 +224,36 @@ function itemsTable(d: SupplyContractDetails): string {
   </table>`;
 }
 
+// 대금표 빈 칸 사선 — 지급방식·금액이 둘 다 빈 행을 연속 구간으로 묶는다([시작, 끝] 행 인덱스, PAYMENT_KEYS 순서).
+// 샘플(손으로 그은 사선)처럼 연속 빈 행은 사선 1줄로 긋기 위함. 일자·비고는 판단에 쓰지 않는다.
+export function emptyPaymentRuns(payments: SupplyContractDetails["payments"]): Array<[number, number]> {
+  const runs: Array<[number, number]> = [];
+  PAYMENT_KEYS.forEach((k, i) => {
+    const p = payments[k];
+    if (p.method.trim() !== "" || p.amount !== null) return;
+    const last = runs[runs.length - 1];
+    if (last && last[1] === i - 1) last[1] = i;
+    else runs.push([i, i]);
+  });
+  return runs;
+}
+
+// 대금표 기하(mm) — 표 위치·열 너비·행 높이는 아래 paymentTable 마크업·CSS(.t4)와 같은 값이어야 한다.
+const PAY_TABLE = { left: 14.5, top: 166.5, labelCol: 19.5, methodCol: 32.2, amountCol: 43.3, headRow: 6.7, row: 5.92 };
+
+// 빈 구간마다 지급방식+금액 두 칸에 걸쳐 왼쪽 아래 → 오른쪽 위 사선 1줄(SVG 겹침).
+function paymentSlashes(d: SupplyContractDetails): string {
+  const g = PAY_TABLE;
+  const w = g.methodCol + g.amountCol;
+  return emptyPaymentRuns(d.payments)
+    .map(([s, e]) => {
+      const h = (e - s + 1) * g.row;
+      const top = g.top + g.headRow + s * g.row;
+      return `<svg class="pay-slash" style="left:${g.left + g.labelCol}mm;top:${top}mm;width:${w}mm;height:${h}mm" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><line x1="0" y1="${h}" x2="${w}" y2="0" /></svg>`;
+    })
+    .join("");
+}
+
 function paymentTable(d: SupplyContractDetails): string {
   const rows = PAYMENT_KEYS.map((k) => {
     const p = d.payments[k];
@@ -236,7 +266,8 @@ function paymentTable(d: SupplyContractDetails): string {
     <colgroup><col style="width:19.5mm"><col style="width:32.2mm"><col style="width:43.3mm"><col style="width:36mm"><col></colgroup>
     <tr class="hd"><th>구&nbsp;&nbsp;&nbsp;&nbsp;분</th><th>지 급 방 식</th><th>금&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;액</th><th>지 급 일 자</th><th>비&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;고</th></tr>
     ${rows}
-  </table>`;
+  </table>
+  ${paymentSlashes(d)}`;
 }
 
 function notesTable(d: SupplyContractDetails): string {
@@ -420,6 +451,8 @@ th { font-weight: 700; font-size: 9.5pt; text-align: center; }
 .t4 td { font-size: 10pt; }
 .t4 td.amt { text-align: right; padding-right: 1.6mm; }
 .t4 td.pdate { padding: 0 0 0 3.5mm; font-size: 8pt; }
+.pay-slash { position: absolute; overflow: visible; pointer-events: none; }
+.pay-slash line { stroke: #000; stroke-width: 1px; vector-effect: non-scaling-stroke; }
 .pdate span { display: inline-block; text-align: center; }
 .pdate .dy { width: 7.5mm; text-align: left; font-size: 9pt; }
 .pdate .du { width: 4.6mm; }

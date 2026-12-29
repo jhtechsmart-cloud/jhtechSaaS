@@ -13,7 +13,8 @@ export function AmountSection({ amount, onChange }: { amount: Amount; onChange: 
       <SectionHead title="계약 금액" en="AMOUNT" />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <MoneyField label="공급가" value={amount.supply} onChange={(v) => onChange({ ...amount, supply: v ?? 0 })} />
-        <div className="flex items-end gap-2">
+        {/* self-start: 총액 상자 높이로 격자 행이 늘어나도 VAT 칸이 아래로 밀리지 않게(공급가와 같은 높이 유지) */}
+        <div className="flex items-end gap-2 self-start">
           <div className="min-w-0 flex-1">
             <MoneyField label="VAT" value={amount.vat} onChange={(v) => onChange({ ...amount, vat: v ?? 0 })} />
           </div>
