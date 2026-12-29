@@ -175,9 +175,9 @@ test("후속 방문 대기 → 후속 리포트(프리필·참고 카드) → �
   await drawSignature(page, "고객 서명 입력");
   await page.getByRole("button", { name: "서명 완료" }).click();
   await expect(page.getByText("✓ 고객 서명 완료")).toBeVisible({ timeout: 15_000 });
-  await drawSignature(page, "기사 서명 입력");
-  await page.getByRole("button", { name: "기사 서명 저장" }).click();
-  await expect(page.getByText("✓ 기사 서명 완료")).toBeVisible({ timeout: 15_000 });
+  await drawSignature(page, "엔지니어 서명 입력");
+  await page.getByRole("button", { name: "엔지니어 서명", exact: true }).click();
+  await expect(page.getByText("✓ 엔지니어 서명 완료")).toBeVisible({ timeout: 15_000 });
   await page.getByRole("button", { name: "리포트 확정" }).click();
   await expect(page.getByText("리포트가 확정되었습니다")).toBeVisible({ timeout: 20_000 });
 

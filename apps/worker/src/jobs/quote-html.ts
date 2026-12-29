@@ -1,4 +1,4 @@
-import { SUPPLIER } from "@jhtechsaas/shared";
+import { formatQuoteRecipient, SUPPLIER } from "@jhtechsaas/shared";
 
 export type QuoteHtmlItem = { name: string; qtyLabel: string; unitPrice: number; amount: number; remark?: string };
 export type QuoteHtmlIncluded = { name: string; qtyLabel: string };
@@ -133,10 +133,9 @@ export function renderQuoteHtml(d: QuoteHtmlData): string {
     : "";
   const notes = d.notes.map((n, i) => `<div class="note">${i + 1}. ${esc(n)}</div>`).join("");
   // 수신처 담당자·직책 — 연결 고객이 있을 때만(공개폼 의뢰는 둘 다 null → 회사명만). 빈 값은 제외.
-  const recipientContact = [d.recipientManager, d.recipientTitle]
-    .filter((s): s is string => !!s && s.trim() !== "")
-    .map(esc)
-    .join(" ");
+  // 조합 규칙은 shared(formatQuoteRecipient) — 웹의 발행 전 확인 팝업과 동일 규칙.
+  const { contact } = formatQuoteRecipient({ company: d.recipient, manager: d.recipientManager, title: d.recipientTitle });
+  const recipientContact = contact ? esc(contact) : "";
 
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><style>
 @font-face{font-family:'KR';src:url("${d.fontDataUri}");}
@@ -160,9 +159,11 @@ body{position:relative;width:210mm;min-height:296mm;color:#111;font-size:13px;
 .meta div{line-height:1.7;}
 .meta .ml{display:inline-block;width:74px;}
 .recipient-row{margin-top:auto;padding-top:10px;padding-bottom:3px;text-align:right;border-bottom:2.5px solid #111;}
-/* 수신처 = 회사명 + (담당자·직책)님 귀하. 담당자·직책이 붙어 길어지므로 회사명도 축소(이전 24px). */
+/* 수신처 = 회사명 + (담당자·직책)님 귀하. 고객 표기(회사명·담당자)는 같은 18px/700, '귀하'만 작게.
+   길면 keep-all 단어 단위로 우측정렬 줄바꿈(가로 넘침 없음). */
+.recipient-row{word-break:keep-all;}
 .recipient{font-size:18px;font-weight:700;}
-.rcontact{font-size:13px;font-weight:600;margin-left:6px;}
+.rcontact{font-size:18px;font-weight:700;margin-left:6px;}
 .rsuffix{font-size:13px;font-weight:500;margin-left:6px;}
 .supplier{position:relative;width:54%;font-size:12px;}
 .supplier table{width:100%;border-collapse:collapse;background:rgba(255,255,255,.85);}

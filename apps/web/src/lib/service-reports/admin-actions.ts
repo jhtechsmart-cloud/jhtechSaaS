@@ -4,12 +4,13 @@
 import { displayMailStatus } from "@/lib/email/display-status";
 import { revalidatePath } from "next/cache";
 import type { ServiceReportStatus, TaxInvoiceStatus } from "@jhtechsaas/shared";
-import { SERVICE_REPORT_FINALIZED, SERVICE_REPORT_MAILABLE } from "@jhtechsaas/shared";
+import { FAULT_GROUPS, SERVICE_REPORT_FINALIZED, SERVICE_REPORT_MAILABLE } from "@jhtechsaas/shared";
 import { requireServiceReportsRead } from "@/lib/auth/guard";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { completeReportSchema, type CompleteReportInput } from "./complete-schema";
 import { canResolveFollow, mailBadgeKey, monthStartKstIso, type MailBadgeKey, type ReportTabKey } from "./report-tabs";
+import { buildSymptomOr, sanitizeCompanyTerm } from "./report-search";
 import type { PdfStatus } from "./types";
 
 type Result<T> = { ok: true; data: T } | { ok: false; error: string };
@@ -157,12 +158,32 @@ function applyTabFilter<T extends { eq: (c: string, v: unknown) => T; in: (c: st
   }
 }
 
+// 업체명·증상 검색(서버 필터) — 300건 창 밖 데이터도 찾는다. 증상 = 고장 분류 항목 + 진단·조치·후속 메모·부품 이름(computed field).
+const ALL_FAULT_ITEMS: readonly string[] = FAULT_GROUPS.flatMap((g) => g.items);
+function applySearch<T extends { ilike: (c: string, v: string) => T; or: (f: string) => T }>(
+  q: T,
+  search: ReportSearch,
+): T {
+  let out = q;
+  const company = sanitizeCompanyTerm(search.company);
+  if (company) out = out.ilike("customer_name", `%${company}%`);
+  const symptomOr = buildSymptomOr(search.symptom, ALL_FAULT_ITEMS);
+  if (symptomOr) out = out.or(symptomOr);
+  return out;
+}
+
+export interface ReportSearch {
+  company?: string;
+  symptom?: string;
+}
+
 const HISTORY_TABS: ReportTabKey[] = ["all", "completed", "voided"];
 
 // 목록 — 활성 탭을 서버에서 필터(RLS 스코프 안). 미처리 큐는 전량, 이력 탭은 최근 300건.
 export async function adminListReportsAction(
   tab: ReportTabKey = "all",
   period: "all" | "month" = "all",
+  search: ReportSearch = {},
 ): Promise<Result<AdminReportRow[]>> {
   const g = await guarded();
   if (!g.ok) return g;
@@ -177,16 +198,15 @@ export async function adminListReportsAction(
       return { ok: false, error: e instanceof Error ? e.message : "메일 미발송 조회 실패" };
     }
     if (ids.length === 0) return { ok: true, data: [] };
-    const { data, error } = await supabase
-      .from("service_reports")
-      .select(LIST_COLUMNS)
-      .in("id", ids)
-      .order("created_at", { ascending: false });
+    const { data, error } = await applySearch(
+      supabase.from("service_reports").select(LIST_COLUMNS).in("id", ids).order("created_at", { ascending: false }),
+      search,
+    );
     if (error) return { ok: false, error: error.message };
     rows = (data ?? []) as typeof rows;
   } else {
     const base = supabase.from("service_reports").select(LIST_COLUMNS).order("created_at", { ascending: false });
-    const q = applyTabFilter(base, tab, monthStart);
+    const q = applySearch(applyTabFilter(base, tab, monthStart), search);
     const { data, error } = await (HISTORY_TABS.includes(tab) ? q.limit(300) : q.limit(2000));
     if (error) return { ok: false, error: error.message };
     rows = (data ?? []) as typeof rows;

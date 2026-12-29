@@ -6,6 +6,7 @@
 //   참고단가는 refPrice로 보존(합계·PDF 미반영). 실제 금액은 장비 기본공급가(unitPrice)에 직접 입력.
 // · 추가옵션(kind='extra'): 단가×수량이 공급가에 합산, 견적서 PDF에 표시.
 // 공급가 = Σ(기본공급가×수량) + Σ(추가옵션 단가×수량).
+import type { EquipmentGroupKey } from "@/lib/equipment/option-groups";
 import {
   calculateQuote,
   countSpecLines,
@@ -36,6 +37,7 @@ export type QuoteCatalogItem = {
   image: string | null; // 대표 사진(storage 경로) — 선택 장비 카드 미리보기용. 없으면 null.
   options: { name: string; price: number }[];
   specs: SpecGroup[]; // 견적서 사양 선택 UI용(id·pdf 포함)
+  categoryGroup?: EquipmentGroupKey | null; // 장비 선택 드롭다운 <optgroup> 그룹(분류 라벨+정렬키)
 };
 
 // 장비 행 — 카탈로그에서 고른 equipmentId(빈 문자열="직접 입력") + 표시명·기본가·수량 + 포함옵션.
@@ -187,7 +189,7 @@ export function buildInitialItemRows(
   catalog: QuoteCatalogItem[],
 ): ItemRow[] {
   if (!initialItems || initialItems.length === 0) {
-    return [{ equipmentId: "", name: "", unitPrice: 0, quantity: 1, included: [] }];
+    return []; // 빈 줄은 두지 않는다 — "+ 장비 추가"로 모달에서 골라 줄을 만든다
   }
   const rows: ItemRow[] = initialItems.map((it) => {
     const byId = it.equipmentId ? catalog.find((c) => c.id === it.equipmentId) : undefined;
@@ -220,7 +222,7 @@ export function buildInitialItemRows(
 export function validateQuoteForm(items: QuoteRow[], options: QuoteRow[]): string | null {
   const cleanItems = cleanRows(items);
   if (cleanItems.length === 0) {
-    return "장비를 최소 한 줄 입력하세요.";
+    return "장비를 1개 이상 추가하세요.";
   }
   for (const r of [...cleanItems, ...cleanRows(options)]) {
     if (r.name.trim() === "") {

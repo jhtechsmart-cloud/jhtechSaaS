@@ -12,6 +12,7 @@ import { hasAnyContact } from "@/lib/customers/validation";
 import { getCustomers, customerKpiCounts, type CustomerListRow } from "@/lib/customers/queries";
 import { customerListParamsSchema } from "@/lib/customers/list-table";
 import { diffEquipment } from "@/lib/customers/equipment-diff";
+import { addCompanyEquipmentSchema, toAddRow, type AddCompanyEquipmentInput } from "@/lib/customers/equipment-add";
 
 export type CustomerActionResult = { error: string } | null;
 
@@ -239,6 +240,32 @@ export async function updateCustomer(id: string, values: CompanyFormValues): Pro
   revalidatePath(`/admin/customers/${id}`);
   // 저장 후 상세 페이지로 복귀(수정 폼 개편 UX — 도착 화면에서 저장 토스트).
   redirect(`/admin/customers/${id}`);
+}
+
+// 고객 상세에서 보유장비 1건 추가(카탈로그 장비) — INSERT 1행. 수정 폼의 diff-upsert 경로(id 보존)와 별개.
+// 권한 = customers.edit(기존 고객 수정과 동일). 행 스코프는 RLS(부모 고객 담당/전체조회)가 최종 강제.
+export async function addCompanyEquipmentAction(input: AddCompanyEquipmentInput): Promise<CustomerActionResult> {
+  const access = await requireCustomersEdit();
+  if (access.status === "forbidden") return { error: "권한이 없습니다." };
+  const parsed = addCompanyEquipmentSchema.safeParse(input);
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "입력값을 확인하세요." };
+  const v = parsed.data;
+
+  const supabase = await createSupabaseServerClient();
+  // 비활성·삭제된 장비는 추가 불가(클라 카탈로그는 active만이지만 서버도 확인)
+  const { data: eq, error: eqErr } = await supabase.from("equipment").select("id").eq("id", v.equipment_id).eq("status", "active").maybeSingle();
+  if (eqErr) {
+    console.error("[customers.addEquipment] 장비 조회 실패", eqErr);
+    return { error: "보유장비를 추가하지 못했습니다." };
+  }
+  if (!eq) return { error: "선택한 장비를 찾을 수 없습니다." };
+  const { error } = await supabase.from("company_equipment").insert(toAddRow(v));
+  if (error) {
+    console.error("[customers.addEquipment] insert 실패", error);
+    return { error: "보유장비를 추가하지 못했습니다." };
+  }
+  revalidatePath(`/admin/customers/${v.company_id}`);
+  return null;
 }
 
 // 업체 삭제. company_equipment는 FK cascade로 자동 삭제.

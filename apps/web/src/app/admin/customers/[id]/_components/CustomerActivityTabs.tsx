@@ -11,7 +11,9 @@ import type {
   HistoryServiceRequest,
   HistorySupplyRequest,
 } from "@/lib/customers/history";
+import type { PickerItem } from "@/lib/equipment/picker-filter";
 import { EmptyState } from "./EmptyState";
+import { AddCompanyEquipment } from "./AddCompanyEquipment";
 import { activeTabFrom, type ActivityTabKey } from "./CustomerKpiStrip";
 
 // 우측 메인: 거래 활동 탭 — 견적/보유장비/A/S/소모품. ?tab= 동기화(KPI 스트립과 공유).
@@ -77,6 +79,8 @@ export function CustomerActivityTabs({
   counts,
   canEdit = true,
   canQuote = true,
+  equipmentCatalog = [],
+  defaultInstallAddress = "",
 }: {
   companyId: string;
   applications: HistoryApplication[];
@@ -84,9 +88,14 @@ export function CustomerActivityTabs({
   serviceRequests: HistoryServiceRequest[];
   supplyRequests: HistorySupplyRequest[];
   counts: Record<ActivityTabKey, number>;
-  canEdit?: boolean; // 조회 전용이면 '보유장비 등록' 버튼 숨김
+  canEdit?: boolean; // 조회 전용이면 '장비 추가' 버튼 숨김
   canQuote?: boolean; // 견적서 작성 권한 없으면 '새 견적 작성' 버튼 숨김
+  equipmentCatalog?: PickerItem[]; // 보유장비 추가 모달용 active 장비 카탈로그
+  defaultInstallAddress?: string; // 추가 시 설치 주소 초기값(고객 주소)
 }) {
+  const addEquipment = canEdit ? (
+    <AddCompanyEquipment companyId={companyId} catalog={equipmentCatalog} defaultAddress={defaultInstallAddress} />
+  ) : null;
   const searchParams = useSearchParams();
   const active = activeTabFrom(searchParams.get("tab"));
 
@@ -142,11 +151,12 @@ export function CustomerActivityTabs({
                 icon={Package}
                 label="보유장비"
                 description="고객이 구입·보유한 장비를 등록하면 A/S 접수와 연결됩니다"
-                ctaHref={canEdit ? `/admin/customers/${companyId}/edit` : undefined /* 절대경로 필수 — 상대 "./edit"는 /admin/customers/edit로 풀려 오류 */}
-                ctaLabel={canEdit ? "보유장비 등록" : undefined}
+                cta={addEquipment}
               />
             ) : (
-              equipment.map((e) => (
+              <>
+              {addEquipment && <div className="mb-2 flex justify-end">{addEquipment}</div>}
+              {equipment.map((e) => (
                 <ActivityRow
                   key={e.id}
                   href={null}
@@ -155,11 +165,12 @@ export function CustomerActivityTabs({
                   sub={e.serial_no ? `S/N ${e.serial_no}` : null}
                   right={
                     <span className="font-mono text-small tabular-nums text-muted">
-                      {e.purchased_at ?? "구입일 미입력"}
+                      {e.purchased_at ?? "설치일 미입력"}
                     </span>
                   }
                 />
-              ))
+              ))}
+              </>
             )}
           </TabsContent>
 

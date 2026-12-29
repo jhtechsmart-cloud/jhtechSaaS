@@ -158,7 +158,7 @@ export async function processQuotePdfJob(
     assigneeName: assignee?.name ?? "담당자",
     assigneePhone: assignee?.phone ?? null,
     recipient: app?.company ?? "고객",
-    // 연결된 고객의 담당자·직책(없으면 null=공개폼 의뢰 → 회사명만 표기).
+    // 연결된 고객의 담당자·직책(없으면 null=공개폼 의뢰 → 회사명만 표기). applications.ceo는 대표자 칸이라 폴백 금지.
     recipientManager: app?.customer?.manager ?? null,
     recipientTitle: app?.customer?.manager_title ?? null,
     supplyPrice,

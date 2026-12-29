@@ -21,6 +21,8 @@ function toQuoteCustomer(row: Record<string, unknown>): QuoteCustomer | undefine
     phone: str(row.phone) ?? str(row.mobile),
     email: str(row.email),
     bizNo: str(row.biz_no),
+    manager: str(row.manager),
+    managerTitle: str(row.manager_title),
   };
 }
 
@@ -50,6 +52,7 @@ export default async function NewManualQuotePage({
     // 장비 옵션은 전부 포함옵션(이름+가격). 구 'extra'도 포함으로 흡수.
     options: e.options.map((o) => ({ name: o.name, price: Number(o.price) })),
     specs: e.specs,
+    categoryGroup: e.categoryGroup,
   }));
 
   // 딥링크 고객 프리필 — company가 유효 guid이고 조회되면 initialCustomer로 주입(없으면 빈 폼).

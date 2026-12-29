@@ -1,3 +1,4 @@
+import { clickIssue, pickQuoteEquipment } from "./_quote-equipment";
 import { test, expect, type Page } from "@playwright/test";
 
 // 견적서 PDF 사양 선택 E2E.
@@ -87,7 +88,8 @@ test.describe.serial("견적서 PDF 사양 선택 E2E", () => {
     await page.waitForURL(/\/quote\/new$/, { timeout: 20_000 });
 
     // 2) 카탈로그 장비 선택(직접입력 아님) → 사양이 폼에 붙는다.
-    await page.getByLabel("장비 선택").first().selectOption({ label: EQ_NAME });
+    // "+ 장비 추가" → 모달 검색 → 해당 장비의 [선택]
+    await pickQuoteEquipment(page, EQ_NAME);
 
     // 3) "견적서 사양 선택" 섹션 노출 + pdf 플래그대로 초기 체크 상태.
     const section = page.getByTestId("spec-selection");
@@ -102,7 +104,7 @@ test.describe.serial("견적서 PDF 사양 선택 E2E", () => {
     await expect(section.locator("label", { hasText: "무게" }).getByRole("checkbox")).toBeChecked();
 
     // 5) 발행 → 의뢰 상세 복귀.
-    await page.getByRole("button", { name: "발행하기" }).click();
+    await clickIssue(page);
     await page.waitForURL(new RegExp(`/admin/applications/${appId}$`), { timeout: 20_000 });
 
     // 6) quotes.spec_selection에 선택한 3개 id 보존(속도·해상도 기본 + 무게 추가).

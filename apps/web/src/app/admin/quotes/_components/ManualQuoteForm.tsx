@@ -1,4 +1,6 @@
 "use client";
+import { buildRecipientConfirm, type RecipientConfirm } from "@/lib/quotes/recipient-confirm";
+import { RecipientConfirmModal } from "@/app/admin/_components/RecipientConfirmModal";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { DEFAULT_QUOTE_NOTES, defaultSpecSelection, normalizeQuoteNotes } from "@jhtechsaas/shared";
 import {
@@ -43,7 +45,7 @@ export function ManualQuoteForm({
   const [email, setEmail] = useState(init?.email ?? "");
   // 연결된 고객 id(있으면 견적이 그 고객 이력에 노출). 검색 선택/딥링크로 설정, "직접 입력"으로 해제.
   const [companyId, setCompanyId] = useState<string | null>(init?.companyId ?? null);
-  const [items, setItems] = useState<ItemRow[]>([{ equipmentId: "", name: "", unitPrice: 0, quantity: 1, included: [] }]);
+  const [items, setItems] = useState<ItemRow[]>([]);
   // 추가옵션(별도 과금) — 포함옵션과 별개. 수기 견적은 빈 목록으로 시작.
   const [options, setOptions] = useState<QuoteRow[]>([]);
   // 수기 견적은 초기 장비 없음 → []로 시작. 첫 장비 선택 시 아래 effect가 기본 사양을 채운다.
@@ -52,6 +54,9 @@ export function ManualQuoteForm({
   const [notes, setNotes] = useState<string[]>(() => [...DEFAULT_QUOTE_NOTES]);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  // 연결 고객의 담당자·직책(수신처 확인용) — 검색 선택/딥링크로 설정, 연결 해제 시 비움
+  const [contact, setContact] = useState<{ manager: string | null; title: string | null }>({ manager: initialCustomer?.manager ?? null, title: initialCustomer?.managerTitle ?? null });
+  const [recipientConfirm, setRecipientConfirm] = useState<RecipientConfirm | null>(null);
 
   // 메인 장비가 바뀌면 그 장비의 기본 사양(pdf:true, 없으면 전체)으로 재설정.
   // mainEqId로 catalog를 직접 조회 → 의존성에 items 불필요(수량만 바꿔도 안 도는다).
@@ -69,7 +74,8 @@ export function ManualQuoteForm({
   const breakdown = formBreakdown(items, options);
   const supplyPrice = breakdown.equipmentSubtotal + breakdown.optionSubtotal;
 
-  function submit(status: "draft" | "issued") {
+  // 발행(PDF 생성)만 수신처 확인 대상 — 담당자·직책이 비면 팝업, [이대로 발행]이면 confirmed=true로 재진입.
+  function submit(status: "draft" | "issued", confirmed = false) {
     if (company.trim() === "") {
       setError("회사명을 입력하세요.");
       return;
@@ -84,6 +90,13 @@ export function ManualQuoteForm({
       return;
     }
     setError(null);
+    if (status === "issued" && !confirmed) {
+      const info = buildRecipientConfirm({ company, linked: companyId !== null, manager: contact.manager, title: contact.title });
+      if (info) {
+        setRecipientConfirm(info);
+        return;
+      }
+    }
     startTransition(async () => {
       const res = await createManualQuoteAction({
         company,
@@ -114,7 +127,10 @@ export function ManualQuoteForm({
                 고객 연결됨
                 <button
                   type="button"
-                  onClick={() => setCompanyId(null)}
+                  onClick={() => {
+                    setCompanyId(null);
+                    setContact({ manager: null, title: null });
+                  }}
                   disabled={pending}
                   className="underline disabled:opacity-50"
                   title="연결 해제(직접 입력)"
@@ -135,6 +151,7 @@ export function ManualQuoteForm({
                 setPhone(f.phone);
                 setEmail(f.email);
                 setCompanyId(f.companyId);
+                setContact({ manager: c.manager, title: c.managerTitle });
               }}
             />
           </div>
@@ -188,6 +205,17 @@ export function ManualQuoteForm({
         onIssue={() => submit("issued")}
         error={error}
       />
+      {recipientConfirm && (
+        <RecipientConfirmModal
+          info={recipientConfirm}
+          customerId={companyId}
+          onCancel={() => setRecipientConfirm(null)}
+          onConfirm={() => {
+            setRecipientConfirm(null);
+            submit("issued", true);
+          }}
+        />
+      )}
     </div>
   );
 }

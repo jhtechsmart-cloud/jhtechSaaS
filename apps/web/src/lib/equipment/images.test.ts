@@ -3,6 +3,7 @@ import {
   validateImageFile,
   equipmentImageObjectPath,
   buildPublicImageUrl,
+  firstPhotoPath,
   MAX_IMAGE_BYTES,
 } from "./images";
 
@@ -32,6 +33,15 @@ describe("equipmentImageObjectPath", () => {
   it("jpeg→jpg, webp→webp", () => {
     expect(equipmentImageObjectPath("e", { type: "image/jpeg" }, "u")).toBe("equipment/e/u.jpg");
     expect(equipmentImageObjectPath("e", { type: "image/webp" }, "u")).toBe("equipment/e/u.webp");
+  });
+});
+
+describe("firstPhotoPath", () => {
+  it("첫 사진 경로, 없거나 빈 값이면 null", () => {
+    expect(firstPhotoPath(["a.jpg", "b.jpg"])).toBe("a.jpg");
+    expect(firstPhotoPath([])).toBeNull();
+    expect(firstPhotoPath(null)).toBeNull();
+    expect(firstPhotoPath([""])).toBeNull();
   });
 });
 

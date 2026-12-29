@@ -28,10 +28,10 @@ describe("buildCompanySearchOr", () => {
 describe("rowToQuoteCustomer", () => {
   test("phone 우선, 없으면 mobile", () => {
     expect(
-      rowToQuoteCustomer({ id: "1", name: "A", ceo: "대표", phone: "02-1", mobile: "010-2", email: "a@b.c", biz_no: "1112233334" }),
-    ).toEqual({ id: "1", name: "A", ceo: "대표", phone: "02-1", email: "a@b.c", bizNo: "1112233334" });
+      rowToQuoteCustomer({ id: "1", name: "A", ceo: "대표", phone: "02-1", mobile: "010-2", email: "a@b.c", biz_no: "1112233334", manager: "박", manager_title: "부장" }),
+    ).toEqual({ id: "1", name: "A", ceo: "대표", phone: "02-1", email: "a@b.c", bizNo: "1112233334", manager: "박", managerTitle: "부장" });
     expect(
       rowToQuoteCustomer({ id: "2", name: "B", ceo: null, phone: null, mobile: "010-9", email: null, biz_no: null }),
-    ).toEqual({ id: "2", name: "B", ceo: null, phone: "010-9", email: null, bizNo: null });
+    ).toEqual({ id: "2", name: "B", ceo: null, phone: "010-9", email: null, bizNo: null, manager: null, managerTitle: null });
   });
 });

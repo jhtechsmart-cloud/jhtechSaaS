@@ -4,6 +4,9 @@ import { Toaster } from "@/components/ui/sonner";
 import { SavedToast } from "./_components/SavedToast";
 import { requireCustomersRead } from "@/lib/auth/guard";
 import { getCompanyDetail, getCustomerHistory } from "@/lib/customers/queries";
+import { listCategoryTree, listEquipment } from "@/lib/equipment/queries";
+import { resolveEquipmentGroup } from "@/lib/equipment/option-groups";
+import { firstPhotoPath } from "@/lib/equipment/images";
 import { listSalesLogsForCompany } from "@/lib/sales-logs/queries";
 import { SalesLogPanel } from "@/app/admin/_components/SalesLogPanel";
 import { summarizeApplications, summarizeRequests } from "@/lib/customers/history";
@@ -39,11 +42,24 @@ export default async function CustomerDetailPage({
   }
 
   // 업체+장비와 이력(RPC), 영업일지를 병렬 fetch.
-  const [company, history, salesLogs] = await Promise.all([
+  const canEditCustomer = can(access.permissions, "customers.edit");
+  // 보유장비 추가 모달용 카탈로그(수정 가능한 사용자에게만 로드)
+  const [company, history, salesLogs, equipmentAll, categoryNodes] = await Promise.all([
     getCompanyDetail(id),
     getCustomerHistory(id),
     listSalesLogsForCompany(id),
+    canEditCustomer ? listEquipment() : Promise.resolve([]),
+    canEditCustomer ? listCategoryTree() : Promise.resolve([]),
   ]);
+  const equipmentCatalog = equipmentAll
+    .filter((e) => e.status === "active")
+    .map((e) => ({
+      id: e.id,
+      name: e.name,
+      model: e.model ?? null,
+      categoryGroup: resolveEquipmentGroup(e.category_id, categoryNodes),
+      image: firstPhotoPath(e.photos),
+    }));
 
   if (!company) {
     return (
@@ -131,6 +147,8 @@ export default async function CustomerDetailPage({
             counts={counts}
             canEdit={can(access.permissions, "customers.edit")}
             canQuote={can(access.permissions, "quotes.write")}
+            equipmentCatalog={equipmentCatalog}
+            defaultInstallAddress={fields.address ?? ""}
           />
         </div>
         <div className="flex flex-col gap-4 lg:col-start-1 lg:row-start-2">

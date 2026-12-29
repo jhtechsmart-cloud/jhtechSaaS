@@ -10,6 +10,7 @@ import {
   tabMatches,
   type ReportTabKey,
 } from "@/lib/service-reports/report-tabs";
+import { buildReportListHref } from "@/lib/service-reports/report-search";
 
 // 리포트 목록(클라, #285 #C) — 탭 7종(URL ?tab= shallow 동기, 뒤로가기·링크 공유) + 배지(상태 5톤·메일 4톤)
 // + 행 클릭 → 상세. 승인·완료·무효화는 상세 페이지(D-B2). lg 미만은 카드뷰(D-B6).
@@ -36,24 +37,37 @@ export function ReportTable({
   counts,
   tab,
   period,
+  q,
+  sym,
   canResolveFollow,
 }: {
   items: AdminReportRow[]; // 활성 탭 기준으로 서버가 이미 필터한 행
   counts: Record<ReportTabKey, number> | null; // DB 전체 기준 정확 건수(실패 시 null → 숫자 생략)
   tab: ReportTabKey;
   period: Period;
+  q: string; // 업체명 검색어(URL ?q=, 서버 필터)
+  sym: string; // 증상 검색어(URL ?sym=, 서버 필터)
   canResolveFollow: boolean;
 }) {
   const router = useRouter();
   const [note, setNote] = useState("");
   const [pending, startTransition] = useTransition();
+  const [qInput, setQInput] = useState(q);
+  const [symInput, setSymInput] = useState(sym);
 
   // 탭·기간 전환은 서버 재조회(필터가 서버에 있음) — 검색어 입력과 달리 레이스가 없으므로 push가 맞다.
+  // 검색은 서버 필터라 제출(Enter·검색 버튼) 때만 재조회 — 키 입력마다 RSC 재조회하면 입력 레이스가 생긴다.
   function go(nextTab: ReportTabKey, nextPeriod: Period) {
-    const sp = new URLSearchParams();
-    sp.set("tab", nextTab);
-    if (nextTab === "completed" && nextPeriod === "month") sp.set("period", "month");
-    router.push(`/admin/service-reports?${sp.toString()}`);
+    router.push(buildReportListHref({ tab: nextTab, period: nextPeriod, q, sym }));
+  }
+  function search(e: React.FormEvent) {
+    e.preventDefault();
+    router.push(buildReportListHref({ tab, period, q: qInput, sym: symInput }));
+  }
+  function resetSearch() {
+    setQInput("");
+    setSymInput("");
+    router.push(buildReportListHref({ tab, period }));
   }
   const filtered = items;
 
@@ -101,6 +115,34 @@ export function ReportTable({
           </button>
         ))}
       </div>
+      <form onSubmit={search} className="flex flex-wrap items-center gap-2" role="search" aria-label="리포트 검색">
+        <input
+          type="search"
+          value={qInput}
+          onChange={(e) => setQInput(e.target.value)}
+          placeholder="업체명"
+          aria-label="업체명 검색"
+          maxLength={50}
+          className="min-h-9 w-44 rounded-sm border border-border bg-surface px-3 text-small text-text"
+        />
+        <input
+          type="search"
+          value={symInput}
+          onChange={(e) => setSymInput(e.target.value)}
+          placeholder="증상·조치·부품 검색"
+          aria-label="증상 검색"
+          maxLength={50}
+          className="min-h-9 w-56 rounded-sm border border-border bg-surface px-3 text-small text-text"
+        />
+        <button type="submit" className="min-h-9 rounded-full bg-accent px-4 text-small font-semibold text-white">
+          검색
+        </button>
+        {(q || sym) && (
+          <button type="button" onClick={resetSearch} className="min-h-9 px-2 text-small text-muted underline">
+            검색 초기화
+          </button>
+        )}
+      </form>
       {tab === "completed" && (
         <div className="flex gap-2" aria-label="기간">
           {(

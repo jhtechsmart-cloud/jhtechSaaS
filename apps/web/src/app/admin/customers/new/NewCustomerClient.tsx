@@ -6,8 +6,9 @@ import { CompanyForm } from "../_components/CompanyForm";
 import { ApplicationPicker } from "../_components/ApplicationPicker";
 import { createCustomer } from "@/lib/customers/actions";
 import type { StaffOption } from "@/lib/users/staff-groups";
+import type { EquipmentGroupKey } from "@/lib/equipment/option-groups";
 
-type CatalogItem = Pick<Equipment, "id" | "name" | "model">;
+type CatalogItem = Pick<Equipment, "id" | "name" | "model"> & { categoryGroup?: EquipmentGroupKey | null; image?: string | null };
 
 // 클라이언트 래퍼 — useSearchParams로 ?mode=direct|import 읽기 + 모드 세그먼트 제어.
 // Suspense 경계 안에서 렌더되어야 useSearchParams 동작.

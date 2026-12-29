@@ -30,7 +30,7 @@ export async function searchCustomersForQuoteAction(
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
     .from("companies")
-    .select("id,name,ceo,phone,mobile,email,biz_no")
+    .select("id,name,ceo,phone,mobile,email,biz_no,manager,manager_title")
     .or(or)
     .order("name")
     .limit(20);

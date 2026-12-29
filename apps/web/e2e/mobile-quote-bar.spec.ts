@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { deleteQuoteEquipment, pickQuoteEquipment, seedQuoteEquipment } from "./_quote-equipment";
 
 // 모바일 견적 하단 고정 바 — 수기견적(/admin/quotes/new) 화면에서 검증.
 // lg 미만: 하단 바 노출 + 공급가 실시간 반영. lg 이상: 하단 바 숨김(우측 요약이 대신).
@@ -15,6 +16,9 @@ async function login(page: Page) {
 }
 
 test.describe.serial("모바일 견적 하단 고정 바", () => {
+  test.beforeAll(seedQuoteEquipment);
+  test.afterAll(deleteQuoteEquipment);
+
   test("모바일: 하단 바 노출 + 공급가 반영, 데스크톱: 숨김", async ({ page }) => {
     await login(page);
 
@@ -28,11 +32,11 @@ test.describe.serial("모바일 견적 하단 고정 바", () => {
     // 바 안의 발행하기 버튼 존재
     await expect(bar.getByRole("button", { name: "발행하기" })).toBeVisible();
 
-    // 장비 선택 전: 드롭다운은 보이고 가격·수량 카드는 숨겨져 있다.
-    await expect(page.getByLabel("장비 선택")).toBeVisible();
+    // 장비 추가 전: 빈 상태의 "+ 장비 추가" 버튼만 보이고 가격·수량 카드는 없다.
+    await expect(page.getByRole("button", { name: "+ 장비 추가" })).toBeVisible();
     await expect(page.getByLabel("장비 가격")).toBeHidden();
-    // 장비명 직접 입력 → 카드가 펼쳐지며 가격·수량 칸 노출(선택 전엔 숨김)
-    await page.getByLabel("장비 이름").fill("테스트 장비");
+    // 장비 선택 모달로 장비를 고르면 카드가 펼쳐지며 가격·수량 칸 노출(선택 전엔 숨김)
+    await pickQuoteEquipment(page);
     // 장비 단가 입력 → 바의 공급가 숫자에 반영
     await page.getByLabel("장비 가격").fill("1000000");
     await page.getByLabel("장비 수량").fill("1");

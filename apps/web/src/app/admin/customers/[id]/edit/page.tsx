@@ -2,12 +2,14 @@ import { can } from "@jhtechsaas/shared";
 import { notFound } from "next/navigation";
 import { requireCustomersEdit } from "@/lib/auth/guard";
 import { getCompany, listAssignableStaff } from "@/lib/customers/queries";
-import { listEquipment } from "@/lib/equipment/queries";
+import { firstPhotoPath } from "@/lib/equipment/images";
+import { listCategoryTree, listEquipment } from "@/lib/equipment/queries";
 import { updateCustomer } from "@/lib/customers/actions";
 import type { Equipment } from "@jhtechsaas/shared";
 import type { CompanyFormValues } from "@/lib/customers/schema";
 import { CompanyForm } from "../../_components/CompanyForm";
 import { signOut } from "@/app/login/actions";
+import { resolveEquipmentGroup, type EquipmentGroupKey } from "@/lib/equipment/option-groups";
 
 // Next.js 16: params는 Promise
 export default async function EditCustomerPage({
@@ -39,19 +41,26 @@ export default async function EditCustomerPage({
     );
   }
 
-  const [company, staff, equipmentAll] = await Promise.all([
+  const [company, staff, equipmentAll, categoryNodes] = await Promise.all([
     getCompany(id),
     listAssignableStaff(),
     listEquipment(),
+    listCategoryTree(),
   ]);
 
   // 업체가 없으면 404
   if (!company) notFound();
 
   // active 장비만 카탈로그로 제공
-  const catalog: Pick<Equipment, "id" | "name" | "model">[] = equipmentAll
+  const catalog: (Pick<Equipment, "id" | "name" | "model"> & { categoryGroup: EquipmentGroupKey | null; image: string | null })[] = equipmentAll
     .filter((e) => e.status === "active")
-    .map((e) => ({ id: e.id, name: e.name, model: e.model ?? null }));
+    .map((e) => ({
+      id: e.id,
+      name: e.name,
+      model: e.model ?? null,
+      categoryGroup: resolveEquipmentGroup(e.category_id, categoryNodes), // 선택 모달 분류 그룹
+      image: firstPhotoPath(e.photos), // 선택 모달 썸네일
+    }));
 
   // DB row → CompanyFormValues 변환
   const ceRaw = (company as { company_equipment?: unknown[] }).company_equipment ?? [];
