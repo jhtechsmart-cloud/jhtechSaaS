@@ -166,10 +166,17 @@ export async function deleteApplicationAction(id: string): Promise<ApplicationAc
     .map((r) => (r as { pdf_url?: string | null }).pdf_url)
     .filter((p): p is string => typeof p === "string" && p.length > 0);
 
+  // ④ 상품공급계약서 PDF(supply-contracts) — 전 버전.
+  const { data: contracts } = await supabase.from("supply_contracts").select("pdf_url").eq("application_id", id);
+  const contractPdfs = (contracts ?? [])
+    .map((r) => (r as { pdf_url?: string | null }).pdf_url)
+    .filter((p): p is string => typeof p === "string" && p.length > 0);
+
   // storage 정리(best-effort — 실패해도 행 삭제는 진행, 고아 파일만 남음).
   if (photoPaths.length > 0) await supabase.storage.from("customer-uploads").remove(photoPaths).catch(() => {});
   if (quotePdfs.length > 0) await supabase.storage.from("quote-pdfs").remove(quotePdfs).catch(() => {});
   if (roPdfs.length > 0) await supabase.storage.from("release-orders").remove(roPdfs).catch(() => {});
+  if (contractPdfs.length > 0) await supabase.storage.from("supply-contracts").remove(contractPdfs).catch(() => {});
 
   // 의뢰 행 삭제 → quotes·release_orders는 ON DELETE CASCADE로 함께 제거. 0행이면 권한·동시삭제로 실패.
   const { data, error } = await supabase.from("applications").delete().eq("id", id).select("id");
